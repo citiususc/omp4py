@@ -45,14 +45,18 @@ pipeline.
 from __future__ import annotations
 
 import ast
+import contextlib
+import functools
 import hashlib
-import py_compile
+import os
 import sys
+import threading
 import typing
 from collections.abc import Callable
-from importlib.machinery import ModuleSpec, PathFinder, SourcelessFileLoader
-from importlib.util import module_from_spec, spec_from_file_location
+from importlib.machinery import ModuleSpec, PathFinder, SourceFileLoader
+from importlib.util import module_from_spec
 from pathlib import Path
+from types import CodeType
 
 from omp4py.core.imports.loader import OMP_FOLDER, load_extensions
 from omp4py.core.modifiers.engine import ModifierEngine
@@ -61,11 +65,28 @@ from omp4py.core.preprocessor.cbuild import cythonize
 from omp4py.core.preprocessor.transformers import OmpTransformer
 
 if typing.TYPE_CHECKING:
-    from types import CodeType, ModuleType
+    from types import ModuleType
 
     from omp4py.core.options import Options
 
 __all__ = ["process_file", "process_object", "process_source"]
+
+
+def _with_filename(code: CodeType, filename: str) -> CodeType:
+    """Give a code object, and the ones inside, the name of a file.
+
+    The import system puts the name of the cached `.py` in the code that it loads from a `.pyc`, and a traceback has to
+    show the file that the function was written in.
+
+    Args:
+        code (CodeType): Code object.
+        filename (str): Name of the original file.
+
+    Returns:
+        CodeType: A code object with the same code and the new file name.
+    """
+    consts = tuple(_with_filename(c, filename) if isinstance(c, CodeType) else c for c in code.co_consts)
+    return code.replace(co_filename=filename, co_consts=consts)
 
 
 def process_object[T: Callable[..., typing.Any] | type](arg: T, opt: Options) -> T:
@@ -86,7 +107,11 @@ def process_object[T: Callable[..., typing.Any] | type](arg: T, opt: Options) ->
     opt.filename, data, module = obj2ast.from_object(arg)
     module_globals: ModuleType = sys.modules[arg.__module__]
 
-    path_hash: str = hashlib.sha256(data.encode()).hexdigest()[:12]
+    from omp4py import __version__  # noqa: PLC0415 (the package imports this module)
+
+    # What decides the generated code: the source, the version of omp4py and the options that change it
+    key = f"{data}|{__version__}|{opt.pure}|{opt.alias}|{opt.device}|{sorted(opt.modifiers.items())}"
+    path_hash: str = hashlib.sha256(key.encode()).hexdigest()[:12]
     name: str = getattr(arg, "__name__", "<None>")
     if name.startswith("<"): # <None> y <lambda>
         msg = "invalid function"
@@ -117,22 +142,30 @@ def process_object[T: Callable[..., typing.Any] | type](arg: T, opt: Options) ->
         return ext_module.__dict__[name]
 
     pyfile = (cache_dir / fullname).with_suffix(".py")
-    spec = typing.cast("ModuleSpec", spec_from_file_location(fullname, pyfile))
 
-    result_code = ""
+    @functools.cache
+    def tree() -> ast.Module:  # the transformation runs once, and only when it is needed
+        return ast.fix_missing_locations(process(module, data, opt, name))
+
     if not pyfile.exists() or opt.ignore_cache:
-        result_module: ast.Module = process(module, data, opt, name)
-        try:
-            pyfile.write_text(result_code := ast.unparse(result_module))
-            py_compile.compile(str(pyfile))
-        except Exception:  # noqa: BLE001, S110
-            pass
+        tmp = pyfile.with_name(f"{pyfile.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+        try:  
+            tmp.write_text(ast.unparse(tree()))
+            os.replace(tmp, pyfile)  
+        except OSError:
+            with contextlib.suppress(OSError):
+                tmp.unlink(missing_ok=True)  
 
-    codecache: CodeType | str | None = None
-    if spec and spec.cached and Path(spec.cached).exists():
-        codecache = SourcelessFileLoader("f", spec.cached).get_code("f")
-    if codecache is None:
-        codecache = result_code or Path(pyfile).read_text()
+    def to_code(*_: object, **kwargs: int) -> CodeType: 
+        return compile(tree(), opt.filename, "exec", dont_inherit=True, optimize=kwargs.get("_optimize", -1))
+
+    # Python's loader keeps the code in the .pyc and checks the .pyc against the .py, the header is its business
+    loader = SourceFileLoader(fullname, str(pyfile))
+    loader.source_to_code = to_code  # ty:ignore[invalid-assignment]
+    try:
+        codecache = _with_filename(loader.get_code(fullname), opt.filename)
+    except (OSError, EOFError, ImportError, ValueError):
+        codecache = to_code()
 
     module_globals.__dict__["_omp"] = sys.modules["omp4py.runtime"]
     exec(codecache, module_globals.__dict__)  # noqa: S102
