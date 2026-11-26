@@ -89,24 +89,24 @@ Legend: ✅ supported · ❌ not supported yet · ◐ partially supported (see t
 
 | Group | Status | Routines |
 | --- | :-: | --- |
-| Thread team | ✅ | `omp_set_num_threads`, `omp_get_num_threads`, `omp_get_max_threads`, `omp_get_thread_num`, `omp_in_parallel`, `omp_get_thread_limit`, `omp_set_dynamic`, `omp_get_dynamic` |
+| Thread team | ✅ | `omp_set_num_threads`, `omp_get_num_threads`, `omp_get_max_threads`, `omp_get_thread_num`, `omp_get_num_procs`, `omp_in_parallel`, `omp_get_thread_limit`, `omp_set_dynamic`, `omp_get_dynamic` |
 | Nesting | ✅ | `omp_get_level`, `omp_get_active_level`, `omp_get_ancestor_thread_num`, `omp_get_team_size`, `omp_set_max_active_levels`, `omp_get_max_active_levels`, `omp_set_nested`, `omp_get_nested` |
 | Scheduling | ✅ | `omp_set_schedule`, `omp_get_schedule` |
 | Cancellation | ✅ | `omp_get_cancellation` |
-| Execution environment | ❌ | `omp_get_num_procs`, `omp_in_final` |
-| Thread affinity | ❌ | `omp_get_proc_bind`, `omp_get_num_places`, `omp_get_place_*`, `omp_get_partition_*` |
-| Tasking | ❌ | `omp_get_max_task_priority` |
-| Teams and devices | ❌ | `omp_get_num_teams`, `omp_get_team_num`, `omp_*_default_device`, `omp_get_num_devices`, `omp_is_initial_device`, `omp_get_initial_device` |
+| Tasking | ✅ | `omp_in_final`, `omp_get_max_task_priority` |
+| Thread affinity | ◐ | `omp_get_proc_bind`, `omp_get_num_places`, `omp_get_place_num_procs`, `omp_get_place_proc_ids`, `omp_get_place_num`, `omp_get_partition_num_places`, `omp_get_partition_place_nums`. The threads are not bound, so the policy is `false` and the thread has no place |
+| Teams | ✅ | `omp_get_num_teams`, `omp_get_team_num` (always 1 and 0: there is no `teams` construct yet) |
+| Locks | ✅ | `omp_init_lock`, `omp_init_nest_lock`, `omp_init_lock_with_hint`, `omp_init_nest_lock_with_hint`, `omp_destroy_lock`, `omp_destroy_nest_lock`, `omp_set_lock`, `omp_set_nest_lock`, `omp_unset_lock`, `omp_unset_nest_lock`, `omp_test_lock`, `omp_test_nest_lock` (the hints are ignored) |
+| Timing | ✅ | `omp_get_wtime`, `omp_get_wtick` |
+| Devices | ❌ | `omp_set_default_device`, `omp_get_default_device`, `omp_get_num_devices`, `omp_is_initial_device`, `omp_get_initial_device` |
 | Device memory | ❌ | `omp_target_*` |
-| Locks | ❌ | `omp_init_lock`, `omp_set_lock`, `omp_unset_lock`, `omp_test_lock`, and the nested and `_with_hint` variants |
-| Timing | ❌ | `omp_get_wtime`, `omp_get_wtick` |
 
 ## Environment variables
 
 | Variable | Status | Note |
 | --- | :-: | --- |
 | `OMP_NUM_THREADS`, `OMP_SCHEDULE`, `OMP_DYNAMIC`, `OMP_NESTED`, `OMP_MAX_ACTIVE_LEVELS`, `OMP_THREAD_LIMIT`, `OMP_STACKSIZE`, `OMP_WAIT_POLICY`, `OMP_CANCELLATION`, `OMP_DEFAULT_DEVICE`, `OMP_MAX_TASK_PRIORITY`, `OMP_DISPLAY_ENV` | ✅ | Read into the ICVs |
-| `OMP_PROC_BIND`, `OMP_PLACES` | ◐ | Read, but threads are not bound to places |
+| `OMP_PROC_BIND`, `OMP_PLACES` | ◐ | Read, but threads are not bound to places. `OMP_PLACES` accepts explicit lists, intervals and `threads`; `cores` and `sockets` give no places |
 
 ## OMP4Py execution modes
 

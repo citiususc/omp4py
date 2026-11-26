@@ -79,6 +79,24 @@ _omp.for_end(wait)
   creates or finds a `Mutex` by name.
 - `masked(thread_id)` is the test used by `master` and `masked`.
 
+### Library routines (`runtime/api`)
+
+The routines of the OpenMP API are grouped by what they are about, one module for each group:
+
+| Module | Routines |
+| --- | --- |
+| `threadteam` | Team, nesting, schedule, cancellation and `omp_get_num_procs` |
+| `tasking` | `omp_in_final`, `omp_get_max_task_priority` |
+| `teamsregion` | `omp_get_num_teams`, `omp_get_team_num` (read from the ICVs `num_teams` and `team_num`, so the `teams` construct only has to set them) |
+| `threadaffinity` | `omp_get_proc_bind` and the place routines |
+| `lock` | The locks, on top of `Mutex` and `RMutex` |
+| `timing` | `omp_get_wtime` and `omp_get_wtick`, on top of `lowlevel/clock` |
+| `deviceinf`, `devicemem` | Device routines: not implemented, written as comments so that they stay registered |
+
+Each module has its `.pxd` with the `cpdef` declarations. The constants and the types of the API
+(`omp_sched_*`, `omp_proc_bind_*`, `omp_lock_hint_*`) are declared in the `.pxd` and exported to the
+module namespace with `globals()` when the module is compiled.
+
 ### Internal control variables (ICVs)
 
 `runtime/icvs/icvs.py` defines the OpenMP ICVs as small classes (`Device`, `Global`,
@@ -108,7 +126,8 @@ flowchart LR
 ```
 
 - The **low-level modules** (`runtime/lowlevel`: atomics, mutexes, thread-local storage,
-  numeric types) have *two* implementations: a Python one (`.py`, built on `threading`) and a Cython
+  numeric types; `clock` is a `.py` for the pure runtime and a `.pxd` with C code for the compiled
+  one) have *two* implementations: a Python one (`.py`, built on `threading`) and a Cython
   one (`.pyx`, built on CPython's internal `PyMutex`/`PyEvent` and C atomics). They expose the
   same interface.
 - **All the other modules** have **one** common implementation, the `.py` file.

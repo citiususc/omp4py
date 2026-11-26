@@ -12,8 +12,10 @@ The version in this repository (`omp4py/__init__.py`). It is a redesign that wil
 - Transformations for `parallel`, `for`, `sections`, `single`, `master`, `masked`, `critical`,
   `barrier`, `ordered` and `threadprivate`, with the data-sharing clauses and built-in reductions.
 - The four execution modes: pure, hybrid, compiled and compiled with types.
-- The thread-team, nesting and scheduling routines of the runtime API, and the OpenMP 4.5
-  environment variables.
+- The runtime library routines of the OpenMP 4.5 API that do not need devices: thread team,
+  nesting, scheduling, processors, teams, tasks, thread affinity (the threads are not bound),
+  locks and timing, and the OpenMP 4.5 environment variables. The device routines are registered,
+  commented, for when devices are implemented.
 - **Extensibility**: an extension API (`omp4py.core.ext`) with subparsers, devices and modifiers,
   loaded lazily ({doc}`contributor/extensions/index`).
 - This documentation, the examples and the benchmark programs.

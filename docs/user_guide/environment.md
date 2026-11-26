@@ -17,7 +17,7 @@ be changed afterwards with the routines of {doc}`runtime_api` (for example
 | `OMP_SCHEDULE` | `[modifier:]kind[,chunk]` | Schedule used by `schedule(runtime)` |
 | `OMP_DYNAMIC` | `true` / `false` | Dynamic adjustment of the team size |
 | `OMP_PROC_BIND` | `true`, `false`, `master`, `close`, `spread` (list) | Thread affinity policy |
-| `OMP_PLACES` | `threads`, `cores`, `sockets`, `{0,1},{2,3}`, `{0}:4:2` | Places for affinity |
+| `OMP_PLACES` | `threads`, `threads(4)`, `{0,1},{2,3}`, `{0:4}:4:4` (`cores` and `sockets` are read but give no places) | Places for affinity |
 | `OMP_NESTED` | `true` / `false` | Old name of a nesting limit greater than one (deprecated by OpenMP) |
 | `OMP_MAX_ACTIVE_LEVELS` | positive integer | Maximum nested active parallel regions (1 by default: the nested regions run with one thread) |
 | `OMP_THREAD_LIMIT` | positive integer | Maximum number of threads of the program |
@@ -34,8 +34,14 @@ OMP_NUM_THREADS=8 OMP_SCHEDULE="dynamic,4" python program.py
 
 ```{note}
 `OMP_PROC_BIND` and `OMP_PLACES` are read into the ICVs, but binding threads to places is not
-implemented yet.
+implemented yet. The place routines ({doc}`runtime_api`) report the place list of `OMP_PLACES`:
+explicit lists with intervals, as in the standard (`{0:4}:4:4` is the same as
+`{0:4},{4:4},{8:4},{12:4}`), and `threads`. The topology that `cores` and `sockets` need is not
+available, so they give an empty list.
 ```
+
+The values of the variables do not depend on the case (`TRUE`, `true` and `True` are the same), as
+the standard says.
 
 ### OMP_DISPLAY_ENV
 

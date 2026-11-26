@@ -37,6 +37,17 @@ function) is adapted, or removed when it makes no sense in Python.
 - Shared Python objects are shared by reference: concurrent compound updates such as `d[k] += 1`
   are not atomic.
 
+## Runtime routines
+
+- **Locks are objects.** C passes the address of the lock variable (`omp_init_lock(&lock)`). In
+  Python the variable is an instance of `omp_lock_t` or `omp_nest_lock_t` that you pass as the
+  argument: `lock = omp_lock_t(); omp_init_lock(lock)`. A lock that is not initialized, or that is
+  unset when it is not set, raises `RuntimeError` instead of being undefined behaviour.
+- **Arrays are filled in place.** `omp_get_place_proc_ids` and `omp_get_partition_place_nums` write
+  into a list or array that you create with the right size, as the C ones write into `int *`.
+- **Constants and types** are plain values: `omp_sched_static`, `omp_proc_bind_false`,
+  `omp_lock_hint_none`... are integers, as in the C enumerations.
+
 ## The decorator is more limited than module level
 
 In C, some directives are written **outside functions**, at file scope:

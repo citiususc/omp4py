@@ -180,11 +180,11 @@ _starts: dict[int, float] = {}
 
 
 def stopwatch_start() -> None:
-    _starts[omp_ctx().icvs.thread_num] = time.perf_counter()
+    _starts[omp_ctx().thread_num] = time.perf_counter()
 
 
 def stopwatch_stop(label: str) -> None:
-    elapsed = time.perf_counter() - _starts.pop(omp_ctx().icvs.thread_num)
+    elapsed = time.perf_counter() - _starts.pop(omp_ctx().thread_num)
     print(f"[{label}] {elapsed:.6f}s")
 ```
 

@@ -35,6 +35,7 @@ schedule(runtime) is now (2, 8)
 .. autofunction:: omp4py.omp_get_num_threads
 .. autofunction:: omp4py.omp_get_max_threads
 .. autofunction:: omp4py.omp_get_thread_num
+.. autofunction:: omp4py.omp_get_num_procs
 .. autofunction:: omp4py.omp_in_parallel
 .. autofunction:: omp4py.omp_get_thread_limit
 .. autofunction:: omp4py.omp_set_dynamic
@@ -80,9 +81,175 @@ The kind is one of the constants below (optionally combined with `omp_sched_mono
 .. autofunction:: omp4py.omp_get_cancellation
 ```
 
+### Tasks
+
+`omp_in_final` tells whether the code runs in a final task, and `omp_get_max_task_priority` gives
+the largest value that the `priority` clause accepts (`OMP_MAX_TASK_PRIORITY`, zero by default).
+
+```{eval-rst}
+.. autofunction:: omp4py.omp_in_final
+.. autofunction:: omp4py.omp_get_max_task_priority
+```
+
+### Teams
+
+`omp_get_num_teams` gives the number of teams of the current `teams` region, and `omp_get_team_num` the
+number of the team of the calling thread, from 0 to `omp_get_num_teams() - 1`. Outside of a `teams`
+region there is one team and its number is 0.
+
+```{note}
+The `teams` construct is not implemented yet, so a program is always in one team: `omp_get_num_teams()`
+returns 1 and `omp_get_team_num()` returns 0.
+```
+
+```{eval-rst}
+.. autofunction:: omp4py.omp_get_num_teams
+.. autofunction:: omp4py.omp_get_team_num
+```
+
+### Thread affinity
+
+These routines report the thread affinity policy and the places that `OMP_PROC_BIND` and `OMP_PLACES`
+describe:
+
+- `omp_get_proc_bind()` returns the policy for the next parallel regions, one of the `omp_proc_bind_*`
+  constants.
+- `omp_get_num_places()`, `omp_get_place_num_procs()` and `omp_get_place_proc_ids()` describe the place
+  list: how many places it has and the processors of each one.
+- `omp_get_place_num()` returns the number of the place of the calling thread, or `-1` if the thread
+  is not bound to a place.
+- `omp_get_partition_num_places()` and `omp_get_partition_place_nums()` describe the place partition of
+  the innermost implicit task.
+
+The place list comes from `OMP_PLACES`: an explicit list of places, with intervals (`{0,1},{2,3}`,
+`{0:4}:4:4`), or `threads`, which has one place for each processor (`threads(n)` for at most `n` of them).
+Without `OMP_PLACES` the list is empty.
+
+```{note}
+**The threads are not bound to places yet** (`proc_bind` and `OMP_PROC_BIND` are read but have no effect), so
+the routines answer as the standard says for a program whose threads are not bound:
+
+- `omp_get_proc_bind()` returns `omp_proc_bind_false`.
+- `omp_get_place_num()` returns `-1`, the thread has no place.
+- The place partition of a task, `omp_get_partition_num_places()` and `omp_get_partition_place_nums()`,
+  is the whole place list.
+
+The topology of the machine that `cores` and `sockets` need is not available, so these names give an empty
+list of places.
+```
+
+The routines that fill an array (`omp_get_place_proc_ids` and `omp_get_partition_place_nums`) get a
+sequence that the caller creates with the size that the corresponding routine gives, such as a list
+or an `array.array`:
+
+```python
+ids = [0] * omp_get_place_num_procs(0)
+omp_get_place_proc_ids(0, ids)
+```
+
+```{eval-rst}
+.. autofunction:: omp4py.omp_get_proc_bind
+.. autofunction:: omp4py.omp_get_num_places
+.. autofunction:: omp4py.omp_get_place_num_procs
+.. autofunction:: omp4py.omp_get_place_proc_ids
+.. autofunction:: omp4py.omp_get_place_num
+.. autofunction:: omp4py.omp_get_partition_num_places
+.. autofunction:: omp4py.omp_get_partition_place_nums
+.. autodata:: omp4py.omp_proc_bind_false
+   :no-value:
+.. autodata:: omp4py.omp_proc_bind_true
+   :no-value:
+.. autodata:: omp4py.omp_proc_bind_master
+   :no-value:
+.. autodata:: omp4py.omp_proc_bind_close
+   :no-value:
+.. autodata:: omp4py.omp_proc_bind_spread
+   :no-value:
+```
+
+### Locks
+
+A lock is an object that you create and initialize before you use it. In C the routines get the
+address of the lock variable, which Python does not have, so the variable is an instance of
+`omp_lock_t` (simple lock) or `omp_nest_lock_t` (nestable lock) that you pass as the argument:
+
+```python
+lock = omp_lock_t()
+omp_init_lock(lock)
+omp_set_lock(lock)
+...                       # one thread at a time
+omp_unset_lock(lock)
+omp_destroy_lock(lock)
+```
+
+A **simple** lock is set by one thread at a time. A **nestable** lock can be set again by the thread
+that owns it: it counts the times, and the other threads can set it when it has been unset as many
+times as it was set. `omp_test_nest_lock` returns the new nesting count, or zero if the lock is not
+available. Using a lock that is not initialized, or unsetting one that is not set (or, for a nestable
+lock, that the thread does not own), raises `RuntimeError`.
+
+The `_with_hint` variants accept the hints and ignore them, which the standard allows. A lock belongs
+to the thread that sets it.
+
+```{literalinclude} ../examples/runtime/locks.py
+:language: python
+```
+
+```text
+counter: 4000
+timer works: True | precision under 1 ms: True
+nesting count: 1 2
+```
+
+```{eval-rst}
+.. autoclass:: omp4py.omp_lock_t
+.. autoclass:: omp4py.omp_nest_lock_t
+.. autofunction:: omp4py.omp_init_lock
+.. autofunction:: omp4py.omp_init_nest_lock
+.. autofunction:: omp4py.omp_init_lock_with_hint
+.. autofunction:: omp4py.omp_init_nest_lock_with_hint
+.. autofunction:: omp4py.omp_destroy_lock
+.. autofunction:: omp4py.omp_destroy_nest_lock
+.. autofunction:: omp4py.omp_set_lock
+.. autofunction:: omp4py.omp_set_nest_lock
+.. autofunction:: omp4py.omp_unset_lock
+.. autofunction:: omp4py.omp_unset_nest_lock
+.. autofunction:: omp4py.omp_test_lock
+.. autofunction:: omp4py.omp_test_nest_lock
+.. autodata:: omp4py.omp_lock_hint_none
+   :no-value:
+.. autodata:: omp4py.omp_lock_hint_uncontended
+   :no-value:
+.. autodata:: omp4py.omp_lock_hint_contended
+   :no-value:
+.. autodata:: omp4py.omp_lock_hint_nonspeculative
+   :no-value:
+.. autodata:: omp4py.omp_lock_hint_speculative
+   :no-value:
+```
+
+### Timing
+
+`omp_get_wtime` gives the elapsed wall clock time in seconds since some moment in the past that does
+not change while the program runs, so the difference between two calls is the time that passed.
+`omp_get_wtick` gives the precision of that clock. In the compiled runtime the clock is the monotonic
+one of the operating system, read in C.
+
+```python
+start = omp_get_wtime()
+work()
+print("it took", omp_get_wtime() - start, "seconds")
+```
+
+```{eval-rst}
+.. autofunction:: omp4py.omp_get_wtime
+.. autofunction:: omp4py.omp_get_wtick
+```
+
 ## Routines in development
 
-These routines of the OpenMP 4.5 API are not available yet.
+The routines that need **devices** are not available yet. They are registered, commented, in the
+`deviceinf` and `devicemem` modules of `omp4py/runtime/api`, ready for when devices are implemented.
 
 ```{list-table}
 :header-rows: 1
@@ -90,28 +257,10 @@ These routines of the OpenMP 4.5 API are not available yet.
 
 * - Group
   - Routines
-* - Execution environment
-  - `omp_get_num_procs`, `omp_in_final`
-* - Thread affinity
-  - `omp_get_proc_bind`, `omp_get_num_places`, `omp_get_place_num_procs`,
-    `omp_get_place_proc_ids`, `omp_get_place_num`, `omp_get_partition_num_places`,
-    `omp_get_partition_place_nums`
-* - Tasking
-  - `omp_get_max_task_priority`
-* - Teams and devices
-  - `omp_get_num_teams`, `omp_get_team_num`, `omp_set_default_device`, `omp_get_default_device`,
-    `omp_get_num_devices`, `omp_is_initial_device`, `omp_get_initial_device`
+* - Devices
+  - `omp_set_default_device`, `omp_get_default_device`, `omp_get_num_devices`,
+    `omp_is_initial_device`, `omp_get_initial_device`
 * - Device memory
   - `omp_target_alloc`, `omp_target_free`, `omp_target_is_present`, `omp_target_memcpy`,
     `omp_target_memcpy_rect`, `omp_target_associate_ptr`, `omp_target_disassociate_ptr`
-* - Lock routines
-  - `omp_init_lock`, `omp_init_nest_lock`, `omp_init_lock_with_hint`,
-    `omp_init_nest_lock_with_hint`, `omp_destroy_lock`, `omp_destroy_nest_lock`, `omp_set_lock`,
-    `omp_set_nest_lock`, `omp_unset_lock`, `omp_unset_nest_lock`, `omp_test_lock`,
-    `omp_test_nest_lock`
-* - Timing
-  - `omp_get_wtime`, `omp_get_wtick`
 ```
-
-Meanwhile, use `time.perf_counter()` for wall-clock time and `critical` (or Python's
-`threading.Lock`) for mutual exclusion.
