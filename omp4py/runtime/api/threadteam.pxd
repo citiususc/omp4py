@@ -10,6 +10,8 @@ cpdef pyint omp_get_max_threads()
 
 cpdef pyint omp_get_thread_num()
 
+cpdef pyint omp_get_num_procs()
+
 cpdef bint omp_in_parallel()
 
 cpdef void omp_set_dynamic(bint dynamic_threads)

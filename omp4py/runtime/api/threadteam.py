@@ -1,14 +1,20 @@
 # cython: boundscheck=False, wraparound=False, nonecheck=False, initializedcheck=False
-"""Thread team management routines for the `omp4py` api.
+"""Thread team routines of the OpenMP API for the `omp4py` runtime.
 
-This module provides functions to manage and query thread teams
-within OpenMP parallel regions. These routines correspond to the
-OpenMP Thread Team Routines and allow inspection and control of
-the threads participating in the current contention group.
+The routines query and control the thread team and the settings that govern the parallel regions that a task
+encounters: the number of threads and processors, the dynamic adjustment of the team size, nesting, the schedule of
+the `schedule(runtime)` loops and cancellation.
+
+Most of these settings are internal control variables (ICVs) that belong to the *task* that sets them: a thread that
+calls `omp_set_num_threads` changes what its own subsequent parallel regions use, not what the other threads of the
+team do. The exceptions are the limit of nested active regions (`omp_set_max_active_levels` and the deprecated
+`omp_set_nested`), which belongs to the device and is the same for all the tasks, and cancellation, which belongs
+to the program and is only set with the `OMP_CANCELLATION` environment variable.
 """
 
 from __future__ import annotations
 
+import os
 import typing
 from warnings import deprecated
 
@@ -33,6 +39,7 @@ __all__ = [
     "omp_get_max_active_levels",
     "omp_get_max_threads",
     "omp_get_nested",
+    "omp_get_num_procs",
     "omp_get_num_threads",
     "omp_get_schedule",
     "omp_get_team_size",
@@ -54,113 +61,133 @@ __all__ = [
 
 
 def omp_set_num_threads(num_threads: pyint) -> None:
-    """Set the number of threads to use for subsequent parallel regions.
+    """Set the number of threads of the next parallel regions of the task.
 
-    Affects the number of threads used for subsequent parallel regions not specifying a num_threads clause, by
-    setting the value of the first element of the `nthreads-var` ICV of the current task to num_threads.
+    It affects the parallel regions that do not have a `num_threads` clause, by setting the first element of the
+    `nthreads-var` ICV of the current task. The other threads of the team do not see the change.
 
     Args:
-        num_threads (pyint): Desired number of threads.
+        num_threads (pyint): Number of threads. A value below 1 is not valid and the call has no effect.
     """
-    omp_ctx().own_icvs().nthreads[0] = num_threads
+    if num_threads > 0:
+        omp_ctx().own_icvs().nthreads[0] = num_threads
 
 
 def omp_get_num_threads() -> pyint:
-    """Returns the number of threads in the current team.
-
-    The binding region for an `omp_get_num_threads` region is the innermost enclosing parallel region.
+    """Get the number of threads in the team of the innermost enclosing parallel region.
 
     Returns:
-        pyint: Number of threads in the current parallel region.
+        pyint: Size of the team, or 1 in the sequential part of the program (also in a region that has one thread).
     """
     return omp_ctx().icvs.team_size
 
 
 def omp_get_max_threads() -> pyint:
-    """Returns the maximum number of threads available for parallel regions.
+    """Get an upper bound for the number of threads of the next parallel region.
 
-    Returns an upper bound on the number of threads that could be used to form a new team if a parallel construct
-    without a num_threads clause were encountered after execution returns from this routine.
+    It is the number of threads that a `parallel` construct without `num_threads` clause would use if the task
+    encountered it after this call: the first element of the `nthreads-var` ICV. It is not the size of the current team
+    (see `omp_get_num_threads`): inside a region it is the number for the nested regions.
 
     Returns:
-        pyint: Maximum threads allowed.
+        pyint: Number of threads that the next parallel region can have.
     """
     return omp_ctx().icvs.nthreads[0]
 
 
 def omp_get_thread_num() -> pyint:
-    """Returns the thread number of the calling thread within the current team.
+    """Get the number of the calling thread in its team.
+
+    The team is the one of the innermost enclosing parallel region.
 
     Returns:
-        pyint: Zero-based thread number.
+        pyint: A number from 0 to `omp_get_num_threads() - 1`. The master thread of the team is 0, and so is the thread
+        that runs the sequential part of the program.
     """
     return omp_ctx().thread_num
 
 
-def omp_in_parallel() -> bool:
-    """Check if the current context is inside a parallel region.
+def omp_get_num_procs() -> pyint:
+    """Get the number of processors that are available to the program.
 
-    Returns true if the `active-levels-var` ICV is greater than zero; otherwise it returns false.
+    The number does not count the processors that the operating system does not let the process use (the ones out of
+    its CPU affinity), and it can change while the program runs.
 
     Returns:
-        bool: True if inside a parallel region, False otherwise.
+        pyint: Number of processors, at least 1.
+    """
+    return os.process_cpu_count() or 1
+
+
+def omp_in_parallel() -> bool:
+    """Check whether the call is inside an active parallel region.
+
+    A region is active when its team has more than one thread, so a region that has only one thread (`num_threads(1)`,
+    or one beyond the nesting limit) does not count. It is the same as `omp_get_active_level() > 0`.
+
+    Returns:
+        bool: `True` if an active parallel region encloses the call, `False` otherwise.
     """
     return omp_ctx().icvs.active_levels > 0
 
 
 def omp_set_dynamic(dynamic_threads: bool) -> None:
-    """Enable or disable dynamic adjustment of the number of threads.
+    """Enable or disable the dynamic adjustment of the number of threads.
 
-    Enables or disables dynamic adjustment of the number of threads available for the execution of subsequent parallel
-    regions by setting the value of the `dyn-var` ICV.
+    With dynamic adjustment, the runtime may use fewer threads than requested in the parallel regions that the task
+    encounters next. The routine sets the `dyn-var` ICV of the current task.
 
     Args:
-        dynamic_threads (bool): True to allow dynamic threads, False to disable.
+        dynamic_threads (bool): `True` to enable the dynamic adjustment, `False` to disable it.
     """
     omp_ctx().own_icvs().dyn = dynamic_threads
 
 
 def omp_get_dynamic() -> bool:
-    """Check if dynamic adjustment of threads is enabled.
+    """Check whether the dynamic adjustment of the number of threads is enabled.
 
-    This routine returns the value of the dyn-var ICV, which is true if dynamic adjustment of the number of threads is
-    enabled for the current task.
+    It is the value of the `dyn-var` ICV of the current task.
 
     Returns:
-        bool: True if dynamic threads are enabled, False otherwise.
+        bool: `True` if the dynamic adjustment is enabled, `False` otherwise.
     """
     return omp_ctx().icvs.dyn
 
 
 def omp_get_cancellation() -> bool:
-    """Check if cancellation points are enabled globally.
+    """Check whether cancellation is enabled.
 
-    Returns the value of the `cancel-var` ICV, which is true if cancellation is activated; otherwise it returns false
+    It is the value of the `cancel-var` ICV, which belongs to the program and is set with the `OMP_CANCELLATION`
+    environment variable.
 
     Returns:
-        bool: True if OpenMP cancellation is enabled.
+        bool: `True` if cancellation is enabled, `False` otherwise.
     """
     return omp_ctx().icvs.global_vars.cancel
 
 
 @deprecated("Use omp_set_max_active_levels instead")
 def omp_set_nested(nested: bool) -> None:
-    """Enables or disables nested parallelism, by setting the `nest-var` ICV. (deprecated).
+    """Enable or disable nested parallelism (deprecated).
+
+    Deprecated by OpenMP in favor of `omp_set_max_active_levels`. Nested parallelism is a limit on the number of active
+    levels, so `True` removes the limit and `False` sets it to 1, which makes the nested regions run with one thread.
 
     Args:
-        nested (bool): True to enable nested parallelism, False to disable.
+        nested (bool): `True` to enable nested parallelism, `False` to disable it.
     """
     omp_ctx().icvs.device_vars.max_active_levels = 2**31 if nested else 1
 
 
 @deprecated("Use omp_get_max_active_levels instead")
 def omp_get_nested() -> bool:
-    """Check if nested parallelism is enabled (deprecated).
+    """Check whether nested parallelism is enabled (deprecated).
 
-    Returns the value of the `nest-var` ICV, which indicates if nested parallelism is enabled or disabled.
+    Deprecated by OpenMP in favor of `omp_get_max_active_levels`. Nested parallelism is enabled when the limit of active
+    levels is greater than 1.
 
     Returns:
-        bool: True if nested parallelism is enabled.
+        bool: `True` if nested parallelism is enabled, `False` otherwise.
     """
     return omp_ctx().icvs.device_vars.max_active_levels > 1
 
@@ -181,16 +208,18 @@ _run2omp_sched: pyint_array
 
 
 def omp_set_schedule(kind: omp_sched_t, chunk_size: pyint) -> None:
-    """Set the schedule type and chunk size for loop scheduling.
+    """Set the schedule of the loops that use `schedule(runtime)`.
 
-    Affects the schedule that is applied when runtime is used as schedule kind, by setting the value of the
-    `run-sched-var` ICV.
+    The routine sets the `run-sched-var` ICV of the current task.
 
     Args:
-        kind (omp_sched_t): Scheduling policy (static, dynamic, guided, auto).
-        chunk_size (pyint): Number of loop iterations per chunk. Use -1 to reset.
+        kind (omp_sched_t): One of `omp_sched_static`, `omp_sched_dynamic`, `omp_sched_guided` or `omp_sched_auto`,
+            optionally combined with `omp_sched_monotonic` (`omp_sched_dynamic | omp_sched_monotonic`). A value that is
+            not a schedule kind is ignored.
+        chunk_size (pyint): Chunk size of `static`, `dynamic` and `guided`. A value below 1 selects the default chunk
+            size. `auto` has no chunk size.
     """
-    typekind = kind & 0x3
+    typekind: omp_sched_t = kind & ~omp_sched_monotonic
     if typekind < omp_sched_static or typekind > omp_sched_auto:
         return
     run_sched: RunSched = omp_ctx().own_icvs().run_sched
@@ -200,12 +229,13 @@ def omp_set_schedule(kind: omp_sched_t, chunk_size: pyint) -> None:
 
 
 def omp_get_schedule() -> tuple[omp_sched_t, pyint]:
-    """Returns the current loop schedule type and chunk size.
+    """Get the schedule of the loops that use `schedule(runtime)`.
 
-    Returns the value of `run-sched-var` ICV, which is the schedule applied when runtime schedule is used.
+    It is the value of the `run-sched-var` ICV of the current task.
 
     Returns:
-        tuple[omp_sched_t, pyint]: A tuple containing the scheduling policy and chunk size.
+        tuple[omp_sched_t, pyint]: The kind of the schedule, which includes `omp_sched_monotonic` if it is monotonic,
+        and its chunk size, which is -1 when it is the default one.
     """
     run_sched: RunSched = omp_ctx().icvs.run_sched
     kind: omp_sched_t = _run2omp_sched[run_sched.type - _run2omp_sched_offset]
@@ -215,9 +245,10 @@ def omp_get_schedule() -> tuple[omp_sched_t, pyint]:
 
 
 def omp_get_thread_limit() -> pyint:
-    """Returns the maximum number of threads available to the program.
+    """Get the maximum number of threads that the program can use.
 
-    Returns the value of the `thread-limit-var` ICV, which is the maximum number of OpenMP threads available.
+    It is the value of the `thread-limit-var` ICV, which the `OMP_THREAD_LIMIT` environment variable sets. Without it,
+    there is no limit in practice (2**31).
 
     Returns:
         pyint: Thread limit.
@@ -226,72 +257,66 @@ def omp_get_thread_limit() -> pyint:
 
 
 def omp_set_max_active_levels(max_active_levels: pyint) -> None:
-    """Set the maximum number of nested active parallel levels.
+    """Set the maximum number of nested active parallel regions.
 
-    Limits the number of nested active parallel regions, by setting `max-active-levels-var` ICV.
+    A region is active when its team has more than one thread. The regions that would be nested deeper than the limit
+    are executed by one thread, and with a limit of 0 all the regions are. The limit belongs to the device, so it is
+    the same for all the tasks, and it is meant to be set from the sequential part of the program.
 
     Args:
-        max_active_levels (pyint): Maximum allowed active levels.
+        max_active_levels (pyint): Maximum number of active levels. A negative value is ignored.
     """
     if max_active_levels >= 0:
         omp_ctx().icvs.device_vars.max_active_levels = max_active_levels
 
 
 def omp_get_max_active_levels() -> pyint:
-    """Returns the maximum number of nested active parallel levels.
+    """Get the maximum number of nested active parallel regions.
 
-    Returns the value of `max-active-levels-var` ICV, which determines the maximum number of nested active parallel
-    regions.
+    It is the value of the `max-active-levels-var` ICV.
 
     Returns:
-        pyint: Maximum active levels.
+        pyint: Limit of active levels.
     """
     return omp_ctx().icvs.device_vars.max_active_levels
 
 
 def omp_get_level() -> pyint:
-    """Returns the current nested parallel level.
+    """Get the number of nested parallel regions that enclose the call.
 
-    For the enclosing device region, returns the `levels-vars` ICV, which is the number of nested parallel regions that
-    enclose the task containing the call.
+    Every enclosing region counts, active or not, so a region that has one thread is a level.
 
     Returns:
-        pyint: Level of the current parallel region.
+        pyint: Nesting level (the `levels-var` ICV), 0 in the sequential part of the program.
     """
     return omp_ctx().icvs.levels
 
 
 def omp_get_ancestor_thread_num(level: pyint) -> pyint:
-    """Returns the thread number of the ancestor thread at the current level.
+    """Get the number of the ancestor of the calling thread at a nesting level.
 
-    Returns, for a given nested level of the current thread, the thread number of the ancestor of the current thread.
-
-    The levels are defined as:
-        - Level 0: the initial (master) thread
-        - Level 1: the first parallel region
-        - Level N: deeper nested parallel regions
+    Level 0 is the sequential part of the program, level 1 is the outermost parallel region, and so on. At the level
+    `omp_get_level()` the ancestor is the calling thread itself.
 
     Args:
-        level (pyint): Nesting level for which the ancestor thread number is requested.
+        level (pyint): Nesting level, from 0 to `omp_get_level()`.
 
     Returns:
-        pyint: Thread number of ancestor.
+        pyint: Number of the ancestor in its team (0 for level 0), or -1 if the level does not exist.
     """
     task: Task | None = _task_of_level(level)
     return -1 if task is None else task.thread_num
 
 
 def omp_get_team_size(level: pyint) -> pyint:
-    """Returns the number of threads in the current team at the current level.
-
-    Returns, for a given nested level of the current thread, the size of the thread team to which the ancestor or the
-    current thread belongs.
+    """Get the size of the team that the ancestor of the calling thread belongs to at a nesting level.
 
     Args:
-        level (pyint): Nesting level for which the team size is requested.
+        level (pyint): Nesting level, from 0 to `omp_get_level()`.
 
     Returns:
-        pyint: Team size.
+        pyint: Number of threads of the team of that level (1 for level 0, and `omp_get_num_threads()` for the level
+        `omp_get_level()`), or -1 if the level does not exist.
     """
     task: Task | None = _task_of_level(level)
     return -1 if task is None else task.env.data.team_size
@@ -322,13 +347,13 @@ def _task_of_level(level: pyint) -> Task | None:
 
 
 def omp_get_active_level() -> pyint:
-    """Returns the number of nested active parallel regions.
+    """Get the number of nested active parallel regions that enclose the call.
 
-    Returns the value of the `active-level-vars` ICV, which determines the number of active, nested parallel regions
-    enclosing the task that contains the call.
+    A region is active when its team has more than one thread, so this number is lower than `omp_get_level()` when some
+    enclosing region has only one.
 
     Returns:
-        pyint: Number of active levels.
+        pyint: Number of active levels (the `active-levels-var` ICV).
     """
     return omp_ctx().icvs.active_levels
 

@@ -19,6 +19,7 @@ from collections.abc import Callable
 import cython
 
 # BEGIN_CYTHON_IMPORTS
+from omp4py.runtime.icvs import ICVRef
 from omp4py.runtime.lowlevel.numeric import new_pyint_array, pyint
 from omp4py.runtime.lowlevel.threadlocal import threadlocal_set
 from omp4py.runtime.tasks.mastersync import barrier
@@ -74,7 +75,7 @@ class ParallelTask(Task):
             ParallelTask: A newly initialized parallel task.
         """
         obj: ParallelTask = ParallelTask.__new__(ParallelTask)
-        obj._new_task(shared, icvs, barrier)
+        obj._new_task(shared, ICVRef.new(icvs), barrier)
         obj.init = init
         obj.f = f
         return obj

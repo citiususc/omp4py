@@ -52,6 +52,8 @@ cdef class Data:
     cdef pyint default_device
     ##
     cdef pyint team_size
+    cdef pyint num_teams
+    cdef pyint team_num
     cdef bint shared
     ##
     cdef Device device_vars

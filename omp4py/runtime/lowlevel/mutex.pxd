@@ -34,6 +34,8 @@ cdef class Mutex:
 
     cdef bint test(self) noexcept
 
+    cdef bint locked(self) noexcept
+
 
 @cython.final
 cdef class RMutex:
@@ -49,6 +51,12 @@ cdef class RMutex:
     cdef void unlock(self) noexcept
 
     cdef bint test(self) noexcept
+
+    cdef pyint level(self) noexcept
+
+    cdef bint locked(self) noexcept
+
+    cdef bint owned(self) noexcept
 
 
 @cython.final

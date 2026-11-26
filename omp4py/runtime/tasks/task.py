@@ -75,6 +75,11 @@ class Task:
 
     Attributes:
         _return_to (Task | None): Previous task to restore after execution.
+        group (TaskGroup | None): Innermost `taskgroup` region that the task is executing, if any. The tasks that it
+            creates belong to it.
+        children (AtomicInt | None): Number of tasks created by this task that have not finished. It is created when
+            the first one is created, by the thread that executes this task.
+        is_final (bool): Tells that the task is a final task: the tasks that it creates are executed at once.
         thread_num (pyint): Number that the thread that executes the task has in its team. It is set when a thread
             starts the task, from the context, and it is only valid while the task is being executed.
         shared (SharedContext): Shared execution state across threads.
@@ -84,6 +89,9 @@ class Task:
     """
 
     _return_to: Task | None
+    group: TaskGroup | None
+    children: AtomicInt | None
+    is_final: bool
     thread_num: pyint
     shared: SharedContext
     env: ICVRef
@@ -105,11 +113,56 @@ class Task:
             Task: Initialized task instance.
         """
         self._return_to = None
+        self.group = None
+        self.children = None
+        self.is_final = False
         self.thread_num = 0
         self.shared = shared
         self.env = env
         self.barrier = barrier
         return self
+
+    def child_counter(self) -> AtomicInt:
+        """Get the counter of the unfinished children of the task, which is created the first time.
+
+        Only the thread that executes the task creates its children, so the counter is created without any
+        synchronization. The threads that finish a child find it already created.
+
+        Returns:
+            AtomicInt: Number of tasks created by this task that have not finished.
+        """
+        children: AtomicInt | None = self.children
+        if children is None:
+            children = AtomicInt.new(0)
+            self.children = children
+        return children
+
+
+class TaskGroup:
+    """Region of a `taskgroup` construct, which waits for the tasks created in it and their descendants.
+
+    Attributes:
+        count (AtomicInt): Number of tasks of the group that have not finished.
+        parent (TaskGroup | None): `taskgroup` region that was the innermost one when this started.
+    """
+
+    count: AtomicInt
+    parent: TaskGroup | None
+
+    @staticmethod
+    def new(parent: TaskGroup | None) -> TaskGroup:
+        """Create the region of a `taskgroup` construct.
+
+        Args:
+            parent (TaskGroup | None): Innermost `taskgroup` region of the task, if any.
+
+        Returns:
+            TaskGroup: Region without tasks.
+        """
+        obj: TaskGroup = TaskGroup.__new__(TaskGroup)
+        obj.count = AtomicInt.new(0)
+        obj.parent = parent
+        return obj
 
 
 class SharedItem:

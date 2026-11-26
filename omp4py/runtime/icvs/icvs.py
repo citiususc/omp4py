@@ -204,6 +204,10 @@ class Data:
             `default-device-var` ICV. Specifies the default target device.
 
         team_size (pyint): Size of the current team (implementation state).
+        num_teams (pyint): Number of teams of the current `teams` region, or 1 outside of one (implementation
+            state).
+        team_num (pyint): Number of the team that the task belongs to in the `teams` region, or 0 outside of one
+            (implementation state).
         shared (bool): Tells that a task that has been created holds this object, so nobody can modify it: whoever
             wants to change an ICV takes its own copy first (`TaskContext.own_icvs`). A copy is never shared.
 
@@ -224,6 +228,8 @@ class Data:
     default_device: pyint
     ## Implementation States
     team_size: pyint
+    num_teams: pyint
+    team_num: pyint
     shared: bool
     ## ICV groups
     device_vars: Device
@@ -249,6 +255,8 @@ class Data:
         obj.default_device = self.default_device
         ## Implementation States
         obj.team_size = self.team_size
+        obj.num_teams = self.num_teams
+        obj.team_num = self.team_num
         obj.shared = False
         ## ICV groups
         obj.device_vars = self.device_vars

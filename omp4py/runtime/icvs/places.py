@@ -109,7 +109,7 @@ class Parser:
     # ⟨aname⟩      |= ⟨word⟩(⟨num-places⟩) | ⟨word⟩
     # ⟨word⟩       |= sockets | cores | threads
     def parse_aname(self) -> Place:
-        place = Place(name=self.token[1])
+        place = Place(name=self.token[1].lower())  # the values of the variable are case insensitive
         if place.name not in ("threads", "cores", "sockets", "numa_domains", "ll_caches"):
             raise ValueError(place.name)
         self.consume("WORD")
@@ -121,37 +121,34 @@ class Parser:
 
     # ⟨p-list⟩ |= ⟨p-interval⟩ | ⟨p-list⟩,⟨p-interval⟩
     def parse_plist(self) -> list[Place]:
-        places: list[Place] = [self.parse_pinterval()]
+        places: list[Place] = self.parse_pinterval()
         while self.token[0] == "COMMA":
             self.consume("COMMA")
-            places.append(self.parse_pinterval())
+            places.extend(self.parse_pinterval())
         return places
 
     # ⟨p-interval⟩ |= ⟨place⟩:⟨len⟩:⟨stride⟩ | ⟨place⟩:⟨len⟩ | ⟨place⟩ | !⟨place⟩
-    def parse_pinterval(self) -> Place:
+    def parse_pinterval(self) -> list[Place]:
         exclusion = False
         if self.token[0] == "BANG":
             self.consume("BANG")
             exclusion = True
 
         place = self.parse_place()
+        places: list[Place] = [place]
 
-        if self.token[0] == "COLON":
+        if self.token[0] == "COLON":  # `len` places, each one is the previous shifted by `stride` processors
             self.consume("COLON")
             length = int(self.consume("NUMBER")[1])
             stride = 1
             if self.token[0] == "COLON":
                 self.consume("COLON")
                 stride = int(self.consume("NUMBER")[1])
+            places = [Place(partition=[x + i * stride for x in place.partition]) for i in range(length)]
 
-            values: list[int] = list(place.partition)
-            for i in range(length):
-                values.extend([x + i * stride for x in place.partition])
-
-            place.partition = values
-
-        place.exclusion = exclusion
-        return place
+        for each in places:
+            each.exclusion = exclusion
+        return places
 
     # ⟨place⟩ |= {⟨res-list⟩}
     def parse_place(self) -> Place:

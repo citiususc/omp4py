@@ -16,10 +16,24 @@ cdef class Task:
     cdef SharedContext shared
     cdef ICVRef env
     cdef Task _return_to
+    cdef TaskGroup group
+    cdef AtomicInt children
+    cdef bint is_final
     cdef pyint thread_num
     cdef Barrier barrier
 
     cdef Task _new_task(self, SharedContext shared, ICVRef env, Barrier barrier)
+
+    cdef AtomicInt child_counter(self)
+
+
+@cython.final
+cdef class TaskGroup:
+    cdef AtomicInt count
+    cdef TaskGroup parent
+
+    @staticmethod
+    cdef TaskGroup new(TaskGroup parent)
 
 @cython.final
 cdef class SharedItem:

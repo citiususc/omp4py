@@ -38,7 +38,9 @@ def parse(name: str, regex: str, sensitive: bool = False) -> tuple[str, ...]:
     if name not in os.environ:
         return ()
     if result := re.match(regex, os.environ[name].strip(), 0 if sensitive else re.IGNORECASE):
-        return result.groups("")
+        groups: tuple[str, ...] = result.groups("")
+        # the values are case insensitive: the callers compare them with lower case words
+        return groups if sensitive else tuple(group.lower() for group in groups)
     print(f"omp4py: Unknown value for environment variable {name}", file=sys.stderr)  # noqa: T201
     return ()
 
@@ -219,7 +221,7 @@ def set_max_task_priority(verbose: bool) -> None:
         icvs.defaults.global_vars.max_task_priority = 0
 
     if verbose:
-        display_var("OMP_MAX_TASK_PRIORITY", str(icvs.defaults.default_device))
+        display_var("OMP_MAX_TASK_PRIORITY", str(icvs.defaults.global_vars.max_task_priority))
 
 
 def set_env() -> None:
@@ -247,6 +249,7 @@ def set_env() -> None:
     set_thread_limit(verbose > 0)
     set_cancellation(verbose > 1)
     set_default_device(verbose > 1)
+    set_max_task_priority(verbose > 1)
 
     if verbose:
         display("OPENMP DISPLAY ENVIRONMENT END")
@@ -256,6 +259,8 @@ def set_defaults() -> None:
     icvs.defaults.active_levels = 0
     icvs.defaults.levels = 0
     icvs.defaults.team_size = 1
+    icvs.defaults.num_teams = 1
+    icvs.defaults.team_num = 0
     icvs.defaults.shared = False
     icvs.defaults.device_vars = icvs.Device.__new__(icvs.Device)
     icvs.defaults.device_vars.threads_busy = AtomicInt.new(1)

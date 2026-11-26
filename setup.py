@@ -35,7 +35,12 @@ __all__ = []
 
 extensions: list[str] = [
     # api
+    "omp4py/runtime/api/lock.py",
+    "omp4py/runtime/api/tasking.py",
+    "omp4py/runtime/api/teamsregion.py",
+    "omp4py/runtime/api/threadaffinity.py",
     "omp4py/runtime/api/threadteam.py",
+    "omp4py/runtime/api/timing.py",
     # icvs
     "omp4py/runtime/icvs/defaults.py",
     "omp4py/runtime/icvs/icvs.py",
@@ -45,9 +50,14 @@ extensions: list[str] = [
     "omp4py/runtime/lowlevel/mutex.pyx",
     "omp4py/runtime/lowlevel/numeric.pyx",
     "omp4py/runtime/lowlevel/threadlocal.py",
+    # workqueue
+    "omp4py/runtime/workqueue/queue.py",
+    "omp4py/runtime/workqueue/rng.py",
+    "omp4py/runtime/workqueue/sleeper.py",
     # tasks
     "omp4py/runtime/tasks/mastersync.py",
     "omp4py/runtime/tasks/context.py",
+    "omp4py/runtime/tasks/explicit.py",
     "omp4py/runtime/tasks/parallelism.py",
     "omp4py/runtime/tasks/privatization.py",
     "omp4py/runtime/tasks/task.py",

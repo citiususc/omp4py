@@ -89,6 +89,9 @@ cdef class Mutex:
     cdef bint test(self) noexcept:
         return PyMutex_LockFast_(&self._mutex)
 
+    cdef bint locked(self) noexcept:
+        return PyMutex_IsLocked(&self._mutex)
+
     def __enter__(self):
         self.lock()
 
@@ -110,28 +113,42 @@ cdef class RMutex:
         raise ValueError("use new() class method")
 
     cdef void lock(self) noexcept:
-        if self._own == -1:
-            self._own = thread_id()
+        # Only the thread that owns the mutex can find its own number in `_own`: the thread that releases it clears
+        # it first, so no other thread can read a stale value that is equal to its number.
+        me: cython.ulong = thread_id()
+        if self._own == me:
             self._level += 1
+        else:
             PyMutex_Lock(&self._mutex)
-        elif self._own != thread_id():
-            self._level += 1
+            self._own = me
+            self._level = 1
 
     cdef void unlock(self) noexcept:
         if self._own == thread_id():
             self._level -= 1
             if self._level == 0:
+                self._own = -1
                 PyMutex_Unlock(&self._mutex)
 
     cdef bint test(self) noexcept:
-        if self._own == -1:
-            result: int = PyMutex_LockFast_(&self._mutex)
-            if result:
-                self._level += 1
-            return result
-        elif self._own != thread_id():
+        me: cython.ulong = thread_id()
+        if self._own == me:
             self._level += 1
             return True
+        if PyMutex_LockFast_(&self._mutex):
+            self._own = me
+            self._level = 1
+            return True
+        return False
+
+    cdef pyint level(self) noexcept:
+        return self._level
+
+    cdef bint locked(self) noexcept:
+        return PyMutex_IsLocked(&self._mutex)
+
+    cdef bint owned(self) noexcept:
+        return self._own == thread_id()
 
     def __enter__(self):
         self.lock()
