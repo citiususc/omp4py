@@ -41,8 +41,9 @@ function) is adapted, or removed when it makes no sense in Python.
 
 - **Locks are objects.** C passes the address of the lock variable (`omp_init_lock(&lock)`). In
   Python the variable is an instance of `omp_lock_t` or `omp_nest_lock_t` that you pass as the
-  argument: `lock = omp_lock_t(); omp_init_lock(lock)`. A lock that is not initialized, or that is
-  unset when it is not set, raises `RuntimeError` instead of being undefined behaviour.
+  argument: `lock = omp_lock_t(); omp_init_lock(lock)`. A lock that is not initialized, one that
+  is unset by a task that does not own it, or a simple lock that is set by its owner, raises
+  `RuntimeError` instead of being undefined behaviour. The owner is the task, as in the standard.
 - **Arrays are filled in place.** `omp_get_place_proc_ids` and `omp_get_partition_place_nums` write
   into a list or array that you create with the right size, as the C ones write into `int *`.
 - **Constants and types** are plain values: `omp_sched_static`, `omp_proc_bind_false`,

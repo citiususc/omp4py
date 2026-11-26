@@ -25,6 +25,7 @@ import typing
 # BEGIN_CYTHON_IMPORTS
 from omp4py.runtime.icvs import Data, ICVRef, defaults
 from omp4py.runtime.lowlevel import threadlocal
+from omp4py.runtime.lowlevel.mutex import owner_set
 from omp4py.runtime.tasks.task import Barrier, SharedContext, Task, TPrivRef
 
 if typing.TYPE_CHECKING:
@@ -79,7 +80,7 @@ class TaskContext:
         The given task becomes the currently executing task. The previous
         task is stored so that execution can be resumed later via `pop()`.
         The task takes the number that the thread has in its team, which is
-        the one of the context. Whoever starts the implicit task of a thread
+        the one of the context. The task also becomes the owner of the mutexes that the thread acquires. Whoever starts the implicit task of a thread
         in a new team has to set it in the context first.
 
         Args:
@@ -89,6 +90,7 @@ class TaskContext:
         self.task = task
         self.icvs = task.env.data
         task.thread_num = self.thread_num
+        owner_set(task.env)
 
     def own_icvs(self) -> Data:
         """Get the ICVs of the current task so that they can be modified.
@@ -121,6 +123,7 @@ class TaskContext:
             self.task = previous
             self.icvs = previous.env.data
             self.thread_num = previous.thread_num
+            owner_set(previous.env)
 
 
 class ImplicitTask(Task):
@@ -153,6 +156,7 @@ def context_init() -> None:
     """
     ctx = TaskContext.new(ImplicitTask.new(), [])
     threadlocal.threadlocal_set(ctx)
+    owner_set(ctx.task.env)
 
 
 threadlocal.threadlocal_init = context_init

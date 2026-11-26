@@ -14,6 +14,7 @@ cdef omp_lock_hint_t omp_lock_hint_speculative
 @cython.final
 cdef class omp_lock_t:
     cdef Mutex _mutex
+    cdef object _owner
 
 
 @cython.final

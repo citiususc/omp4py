@@ -1,0 +1,115 @@
+"""Explicit tasks of the `omp4py` runtime.
+
+An explicit task is the one that a `task` construct creates (and the ones that `taskloop` creates): a block of code
+that any thread of the team can execute, now or later, with the data environment of the task that creates it.
+
+This module defines the descriptor of the task (`ExplicitTask`), which is created by the thread that encounters the
+construct, and `execute`, which runs it in the thread that gets it, either the same one (an undeferred task, or one
+that could not be queued) or another one (one that was stolen). The queues, the pool that runs them and the constructs
+that wait for them (`taskwait`, `taskgroup`) are built on this.
+"""
+
+from __future__ import annotations
+
+import typing
+from collections.abc import Callable
+
+import cython
+
+# BEGIN_CYTHON_IMPORTS
+from omp4py.runtime.icvs import ICVRef
+from omp4py.runtime.lowlevel.atomic import AtomicInt
+from omp4py.runtime.tasks.task import Task
+
+if typing.TYPE_CHECKING:
+    from omp4py.runtime.icvs import Data
+    from omp4py.runtime.lowlevel.numeric import pyint
+    from omp4py.runtime.tasks.context import TaskContext
+
+# END_CYTHON_IMPORTS
+
+# BEGIN_CYTHON_IGNORE
+__all__ = ["ExplicitTask", "execute"]
+# END_CYTHON_IGNORE
+
+
+class ExplicitTask(Task):
+    """Descriptor of an explicit task.
+
+    The task shares the shared context and the barrier of the task that creates it, and it inherits its ICVs without
+    copying them (see `TaskContext.own_icvs`).
+
+    Attributes:
+        f (Callable[[], None]): Code of the task.
+        parent (Task): Task that created this one, which counts it among its unfinished children.
+        priority (pyint): Value of the `priority` clause, not above `max-task-priority-var`.
+    """
+
+    f: Callable[[], None]
+    parent: Task
+    priority: pyint
+
+    @staticmethod
+    def new(ctx: TaskContext, f: Callable[[], None], is_final: bool, priority: pyint) -> ExplicitTask:
+        """Create the descriptor of a task, as the thread that encounters the construct.
+
+        The new task counts as an unfinished child of the current task and, if there is one, of the innermost
+        `taskgroup` region. The ICVs that the current task has are marked as shared, so it makes a copy before it
+        changes any of them and the new task keeps the values that they have now.
+
+        Args:
+            ctx (TaskContext): Context of the thread that encounters the construct.
+            f (Callable[[], None]): Code of the task.
+            is_final (bool): Value of the `final` clause. The task is also final if its parent is.
+            priority (pyint): Value of the `priority` clause.
+
+        Returns:
+            ExplicitTask: Task that has not started.
+        """
+        parent: Task = ctx.task
+        icvs: Data = ctx.icvs
+        if not icvs.shared:  # nobody modifies them from now on: the one that wants to takes a copy
+            icvs.shared = True
+        obj: ExplicitTask = ExplicitTask.__new__(ExplicitTask)
+        obj._new_task(parent.shared, ICVRef.new(icvs), parent.barrier)
+        obj.f = f
+        obj.parent = parent
+        obj.group = parent.group
+        obj.is_final = is_final or parent.is_final
+        obj.priority = min(priority, icvs.global_vars.max_task_priority)
+        parent.child_counter().add(1)
+        if obj.group is not None:
+            obj.group.count.add(1)
+        return obj
+
+
+def execute(ctx: TaskContext, task: ExplicitTask) -> None:
+    """Execute a task in the current thread.
+
+    The task is the current one while its code runs. When it ends, the previous task is restored and the task is
+    counted as finished. The code of the task must not raise exceptions: the standard requires the program to catch
+    in the task the ones that it throws, so nothing is checked here.
+
+    Args:
+        ctx (TaskContext): Context of the thread that executes the task.
+        task (ExplicitTask): Task to execute. It has not started and nobody else executes it.
+    """
+    ctx.push(task)
+    task.f()
+    ctx.pop()
+    finish(task)
+
+
+def finish(task: ExplicitTask) -> None:
+    """Count a task as finished.
+
+    First in its parent, which can be waiting at a `taskwait`, and then in its `taskgroup`, like the LLVM OpenMP
+    runtime does.
+
+    Args:
+        task (ExplicitTask): Task that has ended.
+    """
+    children: AtomicInt = cython.cast(AtomicInt, task.parent.children)
+    children.sub(1)
+    if task.group is not None:
+        task.group.count.sub(1)

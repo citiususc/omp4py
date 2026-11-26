@@ -18,6 +18,19 @@ stack of `Task` objects (the innermost is the one running), the thread's ICVs an
 threadprivate storage. The initial thread gets an implicit task on demand; the threads created by
 a parallel region get theirs before they start.
 
+`push` and `pop` also keep `thread_num`, the number of the thread in its team, up to date.
+
+The identity of the current task is `omp_ctx().task.env`, the `ICVRef` of the task. It is a different
+object for every task of OpenMP (the implicit task of each thread and the explicit tasks) and the same
+object for the worksharing constructs, which share the `ICVRef` of the task that contains them. The locks
+of the API use it as their owner, because the standard makes a task, not a thread, the owner of a lock.
+`RMutex` takes no owner argument, `owner_get` gives the same owner to the API, and `lowlevel/mutex` does not
+depend on `tasks/context`: the module keeps a thread-local variable (a C `thread_local` pointer when compiled) with the `env` of the task that the thread is
+executing, and `TaskContext` updates it through `owner_set` whenever the current task changes (`push`, `pop`
+and the creation of the context). `RMutex` keeps a reference to the `env` of the task that holds it, compares
+the owners by identity (a pointer comparison when compiled) and the owner cannot be replaced by a new object
+while the mutex is held. A thread with no context yet gets one the first time that a mutex needs the owner.
+
 ### Parallel regions
 
 `tasks/parallelism.py::parallel(f, active, num_threads, proc_bind, copyin)`:
@@ -89,7 +102,7 @@ The routines of the OpenMP API are grouped by what they are about, one module fo
 | `tasking` | `omp_in_final`, `omp_get_max_task_priority` |
 | `teamsregion` | `omp_get_num_teams`, `omp_get_team_num` (read from the ICVs `num_teams` and `team_num`, so the `teams` construct only has to set them) |
 | `threadaffinity` | `omp_get_proc_bind` and the place routines |
-| `lock` | The locks, on top of `Mutex` and `RMutex` |
+| `lock` | The locks. The simple lock is a `Mutex` plus its owner, the nestable lock is an `RMutex`. The routines check the misuse and get the task that calls with `owner_get` of `lowlevel/mutex`; the mutexes of `lowlevel` do not check anything |
 | `timing` | `omp_get_wtime` and `omp_get_wtick`, on top of `lowlevel/clock` |
 | `deviceinf`, `devicemem` | Device routines: not implemented, written as comments so that they stay registered |
 

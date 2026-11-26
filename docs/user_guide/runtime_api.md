@@ -182,14 +182,29 @@ omp_unset_lock(lock)
 omp_destroy_lock(lock)
 ```
 
-A **simple** lock is set by one thread at a time. A **nestable** lock can be set again by the thread
-that owns it: it counts the times, and the other threads can set it when it has been unset as many
-times as it was set. `omp_test_nest_lock` returns the new nesting count, or zero if the lock is not
-available. Using a lock that is not initialized, or unsetting one that is not set (or, for a nestable
-lock, that the thread does not own), raises `RuntimeError`.
+A **simple** lock is set by one task at a time. A **nestable** lock can be set again by the task that
+owns it: it counts the times, and the other tasks can set it when it has been unset as many times as it
+was set. `omp_test_nest_lock` returns the new nesting count, or zero if the lock is not available.
 
-The `_with_hint` variants accept the hints and ignore them, which the standard allows. A lock belongs
-to the thread that sets it.
+The `_with_hint` variants accept the hints and ignore them, which the standard allows.
+
+#### The owner of a lock is a task
+
+A lock belongs to the **task** that sets it, not to the thread. The tasks are the implicit task that
+each thread executes in a parallel region (and the initial task), and the explicit tasks. `for`,
+`sections`, `single`, `critical`, `master`... are not tasks: they are part of the task that contains
+them, so they own its locks and can set its nestable locks again.
+
+Two tasks can run in the same thread, and then the second is not the owner of what the first set. For
+example, the thread that encounters a `parallel` region executes the implicit task of the region, which
+is not the task that was running before the region, so it cannot set again a nestable lock that the
+earlier task holds. When the region ends, the earlier task is the owner again.
+
+The routines check what the standard leaves as non-conforming and raise `RuntimeError`:
+
+- using a lock that is not initialized,
+- unsetting a lock that the calling task has not set (also when another thread or task set it),
+- setting a simple lock that the calling task already owns, which would wait for ever.
 
 ```{literalinclude} ../examples/runtime/locks.py
 :language: python

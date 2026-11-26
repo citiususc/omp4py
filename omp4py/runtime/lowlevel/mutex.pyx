@@ -17,10 +17,16 @@ providing faster synchronization while keeping the same public API as
 the pure Python runtime.
 """
 
-cimport omp4py.runtime.lowlevel.threadlocalh #thread_local keyword
+from cpython.object cimport PyObject
+
+from omp4py.runtime.lowlevel cimport threadlocal
 
 cdef extern from *:
     """
+    // Task that the calling thread is executing: a borrowed reference, which is valid while the task runs. The owner
+    // of an `RMutex` is the task, and whoever changes the current task keeps this variable up to date.
+    static thread_local PyObject* omp4py_owner = NULL;
+
     #undef PyEvent
     #define Py_BUILD_CORE 1
     #include <internal/pycore_lock.h>
@@ -41,15 +47,9 @@ cdef extern from *:
         return (PyEvent){0};
     }
 
-    thread_local unsigned long omp4py_thread_native_cache = -1;
-
-    unsigned long omp4py_thread_native_cache_get(){
-        if (omp4py_thread_native_cache != -1){ return omp4py_thread_native_cache;}
-        omp4py_thread_native_cache = PyThread_get_thread_native_id();
-        return omp4py_thread_native_cache;
-    }
-
     """
+
+    PyObject* omp4py_owner
 
     PyMutex PyMutex_Init_()
 
@@ -67,7 +67,21 @@ cdef extern from *:
 
     void PyEvent_Wait(PyEvent *evt)
 
-    unsigned long thread_id "omp4py_thread_native_cache_get"()
+
+cdef void owner_set(object owner) noexcept:
+    global omp4py_owner
+    omp4py_owner = <PyObject*> owner
+
+
+cdef inline PyObject* owner_ptr() noexcept:
+    # A thread that has not run any task yet has no context: asking for it creates the context, which sets the owner.
+    if omp4py_owner == NULL:
+        threadlocal.threadlocal_get()
+    return omp4py_owner
+
+
+cdef object owner_get():
+    return <object> owner_ptr()
 
 
 cdef class Mutex:
@@ -105,41 +119,43 @@ cdef class RMutex:
     cdef RMutex new():
         m: RMutex = RMutex.__new__(RMutex)
         m._mutex = PyMutex_Init_()
-        m._own = -1
+        m._own = None
         m._level = 0
         return m
 
     def __init__(self):
         raise ValueError("use new() class method")
 
-    cdef void lock(self) noexcept:
-        # Only the thread that owns the mutex can find its own number in `_own`: the thread that releases it clears
-        # it first, so no other thread can read a stale value that is equal to its number.
-        me: cython.ulong = thread_id()
-        if self._own == me:
+    cdef bint lock(self) noexcept:
+        # The owner is the task that calls, which the context keeps in a thread-local variable (`owner_set`): its `env`,
+        # the same object for the worksharing constructs of the task. The owners are compared by identity. Only
+        # the owner can find itself in `_own`: it clears it before it releases the mutex. While the mutex is held it keeps
+        # a reference to the owner, so no other object can take its place.
+        cdef PyObject* env = owner_ptr()
+        if <PyObject*> self._own == env:
             self._level += 1
-        else:
-            PyMutex_Lock(&self._mutex)
-            self._own = me
-            self._level = 1
+            return True
+        PyMutex_Lock(&self._mutex)
+        self._own = <object> env
+        self._level = 1
+        return False
 
     cdef void unlock(self) noexcept:
-        if self._own == thread_id():
-            self._level -= 1
-            if self._level == 0:
-                self._own = -1
-                PyMutex_Unlock(&self._mutex)
+        self._level -= 1
+        if self._level == 0:
+            self._own = None
+            PyMutex_Unlock(&self._mutex)
 
-    cdef bint test(self) noexcept:
-        me: cython.ulong = thread_id()
-        if self._own == me:
+    cdef int test(self) noexcept:
+        cdef PyObject* env = owner_ptr()
+        if <PyObject*> self._own == env:
             self._level += 1
-            return True
+            return 2
         if PyMutex_LockFast_(&self._mutex):
-            self._own = me
+            self._own = <object> env
             self._level = 1
-            return True
-        return False
+            return 1
+        return 0
 
     cdef pyint level(self) noexcept:
         return self._level
@@ -148,14 +164,7 @@ cdef class RMutex:
         return PyMutex_IsLocked(&self._mutex)
 
     cdef bint owned(self) noexcept:
-        return self._own == thread_id()
-
-    def __enter__(self):
-        self.lock()
-
-    def __exit__(self, exc_type, exc_value, traceback):
-        self.unlock()
-        return False
+        return <PyObject*> self._own == owner_ptr()
 
 
 cdef class Event:

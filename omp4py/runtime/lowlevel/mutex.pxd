@@ -1,4 +1,5 @@
 import cython
+cimport omp4py.runtime.lowlevel.threadlocalh  # thread_local keyword
 from omp4py.runtime.lowlevel.numeric cimport pyint
 
 
@@ -21,6 +22,12 @@ cdef extern from "Python.h":
         pass
 
 
+cdef void owner_set(object owner) noexcept
+
+
+cdef object owner_get()
+
+
 @cython.final
 cdef class Mutex:
     cdef PyMutex _mutex
@@ -40,17 +47,17 @@ cdef class Mutex:
 @cython.final
 cdef class RMutex:
     cdef PyMutex _mutex
-    cdef cython.ulong _own
+    cdef object _own
     cdef pyint _level
 
     @staticmethod
     cdef RMutex new()
 
-    cdef void lock(self) noexcept
+    cdef bint lock(self) noexcept
 
     cdef void unlock(self) noexcept
 
-    cdef bint test(self) noexcept
+    cdef int test(self) noexcept
 
     cdef pyint level(self) noexcept
 

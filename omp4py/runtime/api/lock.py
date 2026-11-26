@@ -5,7 +5,14 @@ A lock is an object that the program creates and initializes with `omp_init_lock
 Python does not have, so the variable is an instance of `omp_lock_t` or `omp_nest_lock_t` that the routines get as
 the argument.
 
-The locks are built on the mutexes of the `lowlevel` package. A lock is owned by the thread that sets it.
+The locks are built on the mutexes of the `lowlevel` package (`Mutex` for the simple lock, `RMutex` for the nestable
+one), which do not check anything. `owner_get` of that package gives the task that calls. A lock is owned by the
+**task** that sets it, not by the thread: the tasks are the implicit task of each thread in a parallel
+region (and the initial task) and the explicit tasks. The task is identified by its `env` (the reference to its ICVs),
+which the worksharing constructs (`for`, `sections`, `single`) share with the task that contains them, as `critical`,
+`master`... are part of the task, so they own the locks of that task and can set the nestable ones again. The routines
+check the misuse that the standard leaves as non-conforming (unsetting a lock that the task does not own, or setting a
+simple lock that it already owns) and raise `RuntimeError`.
 """
 
 from __future__ import annotations
@@ -13,7 +20,7 @@ from __future__ import annotations
 import cython
 
 # BEGIN_CYTHON_IMPORTS
-from omp4py.runtime.lowlevel.mutex import Mutex, RMutex
+from omp4py.runtime.lowlevel.mutex import Mutex, RMutex, owner_get
 from omp4py.runtime.lowlevel.numeric import pyint
 
 # END_CYTHON_IMPORTS
@@ -54,8 +61,8 @@ omp_lock_hint_speculative: omp_lock_hint_t
 
 
 _NOT_INITIALIZED = "the lock is not initialized"
-_NOT_SET = "the lock is not set"
-_NOT_OWNED = "the lock is not owned by the calling thread"
+_ALREADY_OWNED = "the task already owns the lock"
+_NOT_OWNED = "the lock is not set by the calling task"
 
 
 class omp_lock_t:  # noqa: N801
@@ -66,13 +73,17 @@ class omp_lock_t:  # noqa: N801
 
     Attributes:
         _mutex (Mutex | None): The mutex of the lock, or `None` while the lock is uninitialized.
+        _owner (object | None): The task that has set the lock (see `owner_get`), `None` if nobody has. The lock keeps a
+            reference to it while it is set, so no other object can take its place.
     """
 
     _mutex: Mutex | None
+    _owner: object | None
 
     def __init__(self) -> None:
         """Create an uninitialized lock."""
         self._mutex = None
+        self._owner = None
 
 
 class omp_nest_lock_t:  # noqa: N801
@@ -100,6 +111,7 @@ def omp_init_lock(lock: omp_lock_t) -> None:
         lock (omp_lock_t): Lock to initialize. It has to be uninitialized.
     """
     lock._mutex = Mutex.new()  # noqa: SLF001
+    lock._owner = None  # noqa: SLF001
 
 
 def omp_init_nest_lock(lock: omp_nest_lock_t) -> None:
@@ -121,6 +133,7 @@ def omp_init_lock_with_hint(lock: omp_lock_t, hint: omp_lock_hint_t) -> None:
         hint (omp_lock_hint_t): One of the `omp_lock_hint_*` constants.
     """
     lock._mutex = Mutex.new()  # noqa: SLF001
+    lock._owner = None  # noqa: SLF001
 
 
 def omp_init_nest_lock_with_hint(lock: omp_nest_lock_t, hint: omp_lock_hint_t) -> None:
@@ -142,6 +155,7 @@ def omp_destroy_lock(lock: omp_lock_t) -> None:
         lock (omp_lock_t): Lock to destroy. It has to be unlocked.
     """
     lock._mutex = None  # noqa: SLF001
+    lock._owner = None  # noqa: SLF001
 
 
 def omp_destroy_nest_lock(lock: omp_nest_lock_t) -> None:
@@ -156,24 +170,30 @@ def omp_destroy_nest_lock(lock: omp_nest_lock_t) -> None:
 def omp_set_lock(lock: omp_lock_t) -> None:
     """Set a simple lock, waiting until it is available.
 
-    A thread that sets a lock that it already owns waits for ever.
+    The task owns the lock until it unsets it. A task that sets a simple lock that it already owns would wait for ever,
+    which the standard does not allow, so it raises an error.
 
     Args:
         lock (omp_lock_t): Lock to set.
 
     Raises:
-        RuntimeError: If the lock is not initialized.
+        RuntimeError: If the lock is not initialized or the task already owns it.
     """
     if lock._mutex is None:  # noqa: SLF001
         raise RuntimeError(_NOT_INITIALIZED)
+    owner: object = owner_get()
+    if lock._owner is owner:  # noqa: SLF001
+        raise RuntimeError(_ALREADY_OWNED)
     lock._mutex.lock()  # noqa: SLF001
+    lock._owner = owner  # noqa: SLF001
 
 
 def omp_set_nest_lock(lock: omp_nest_lock_t) -> None:
     """Set a nestable lock, waiting until it is available.
 
-    The lock is available if nobody owns it or if the calling thread already does, in which case the nesting count
-    grows.
+    The lock is available if nobody owns it or if the calling task already does, in which case the nesting count
+    grows. Another task of the same thread (the implicit task of a nested parallel region, for example) is not the
+    owner, so it has to wait.
 
     Args:
         lock (omp_nest_lock_t): Lock to set.
@@ -187,23 +207,24 @@ def omp_set_nest_lock(lock: omp_nest_lock_t) -> None:
 
 
 def omp_unset_lock(lock: omp_lock_t) -> None:
-    """Unset a simple lock, which has to be set.
+    """Unset a simple lock, which the calling task has to own.
 
     Args:
         lock (omp_lock_t): Lock to unset.
 
     Raises:
-        RuntimeError: If the lock is not initialized or it is not set.
+        RuntimeError: If the lock is not initialized, or it is not set by the calling task.
     """
     if lock._mutex is None:  # noqa: SLF001
         raise RuntimeError(_NOT_INITIALIZED)
-    if not lock._mutex.locked():  # noqa: SLF001
-        raise RuntimeError(_NOT_SET)
+    if lock._owner is not owner_get():  # noqa: SLF001
+        raise RuntimeError(_NOT_OWNED)
+    lock._owner = None  # noqa: SLF001
     lock._mutex.unlock()  # noqa: SLF001
 
 
 def omp_unset_nest_lock(lock: omp_nest_lock_t) -> None:
-    """Unset a nestable lock that the calling thread owns.
+    """Unset a nestable lock that the calling task owns.
 
     It decrements the nesting count, and the lock becomes available when the count gets to zero.
 
@@ -211,7 +232,7 @@ def omp_unset_nest_lock(lock: omp_nest_lock_t) -> None:
         lock (omp_nest_lock_t): Lock to unset.
 
     Raises:
-        RuntimeError: If the lock is not initialized or the calling thread does not own it.
+        RuntimeError: If the lock is not initialized, or it is not set by the calling task.
     """
     if lock._mutex is None:  # noqa: SLF001
         raise RuntimeError(_NOT_INITIALIZED)
@@ -227,14 +248,17 @@ def omp_test_lock(lock: omp_lock_t) -> bool:
         lock (omp_lock_t): Lock to set.
 
     Returns:
-        bool: `True` if the lock was set, `False` if it is not available.
+        bool: `True` if the lock was set, `False` if it is not available (also if the task already owns it).
 
     Raises:
         RuntimeError: If the lock is not initialized.
     """
     if lock._mutex is None:  # noqa: SLF001
         raise RuntimeError(_NOT_INITIALIZED)
-    return lock._mutex.test()  # noqa: SLF001
+    if lock._mutex.test():  # noqa: SLF001
+        lock._owner = owner_get()  # noqa: SLF001
+        return True
+    return False
 
 
 def omp_test_nest_lock(lock: omp_nest_lock_t) -> pyint:
