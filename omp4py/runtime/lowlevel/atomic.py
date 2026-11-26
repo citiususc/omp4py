@@ -120,8 +120,9 @@ class AtomicInt:
             pyint: Previous value.
         """
         with self._lock:
-            self._value, desired = desired, self._value
-            return self._value
+            previous = self._value
+            self._value = desired
+            return previous
 
     def compare_exchange_strong(self, expected: pyint, desired: pyint) -> bool:
         """Replace the value if it equals `expected`.
