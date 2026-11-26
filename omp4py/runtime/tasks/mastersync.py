@@ -70,7 +70,7 @@ def masked(select: pyint) -> bool:
     Returns:
         bool: True if the current thread number matches the selected ID, False otherwise.
     """
-    return omp_ctx().icvs.thread_num == select
+    return omp_ctx().thread_num == select
 
 
 def critical_named(name: str) -> Mutex:

@@ -1,5 +1,6 @@
 cimport cython
 from omp4py.runtime.icvs cimport Data
+from omp4py.runtime.lowlevel.numeric cimport pyint
 from omp4py.runtime.lowlevel cimport threadlocal # omp4py_threadlocal_get
 from omp4py.runtime.tasks.task cimport Task, TPrivRef
 
@@ -7,6 +8,7 @@ from omp4py.runtime.tasks.task cimport Task, TPrivRef
 cdef class TaskContext:
     cdef Data icvs
     cdef Task task
+    cdef pyint thread_num
     cdef list[TPrivRef] tpvars
     cdef list[list[TPrivRef]] all_tpvars
 
@@ -14,6 +16,8 @@ cdef class TaskContext:
     cdef TaskContext new(Task task, list[TPrivRef] tpvars)
 
     cdef void push(self, Task task)
+
+    cdef Data own_icvs(self)
 
     cdef void pop(self)
 

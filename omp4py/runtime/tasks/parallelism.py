@@ -154,8 +154,9 @@ def _parallel_thread_init(  # noqa: PLR0913, PLR0917
         thread_num (pyint): Number of the thread in the team.
     """
     ctx = TaskContext.new(parent, tpvars)
-    ctx.push(ParallelTask.new(init, f, shared.mirror(), icvs.copy(), barrier))
-    ctx.icvs.thread_num = thread_num
+    task = ParallelTask.new(init, f, shared.mirror(), icvs.copy(), barrier)
+    ctx.thread_num = thread_num
+    ctx.push(task)
     threadlocal_set(ctx)
     _parallel_main()
 
@@ -203,7 +204,7 @@ def get_copyin(ctx: TaskContext, copyin: tuple[str, ...]) -> Callable[[], None]:
 
     def init() -> None:
         my_ctx = omp_ctx()
-        if my_ctx.icvs.thread_num > 0:
+        if my_ctx.thread_num > 0:
             tpvars = my_ctx.tpvars
             update_privates(tpvars)
             i: pyint
@@ -274,8 +275,9 @@ def parallel(
         args = (ctx.task, [] if all_tpvars is None else all_tpvars[i], init, f, shared, new_icvs, barrier, i)
         threads.append(threading.Thread(target=_parallel_thread_init, args=args))
         threads[len(threads) - 1].start()
-    ctx.push(ParallelTask.new(init, f, shared.mirror(), new_icvs.copy(), barrier))
-    ctx.icvs.thread_num = 0
+    task = ParallelTask.new(init, f, shared.mirror(), new_icvs.copy(), barrier)
+    ctx.thread_num = 0
+    ctx.push(task)
 
     _parallel_main()
     for i in range(len(threads)):

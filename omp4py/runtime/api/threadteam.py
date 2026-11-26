@@ -19,7 +19,7 @@ from omp4py.runtime.lowlevel.numeric import new_pyint_array, pyint, pyint_array
 from omp4py.runtime.tasks.context import omp_ctx
 
 if typing.TYPE_CHECKING:
-    from omp4py.runtime.icvs import Data, RunSched
+    from omp4py.runtime.icvs import RunSched
     from omp4py.runtime.tasks.task import Task
 
 # END_CYTHON_IMPORTS
@@ -62,7 +62,7 @@ def omp_set_num_threads(num_threads: pyint) -> None:
     Args:
         num_threads (pyint): Desired number of threads.
     """
-    omp_ctx().icvs.nthreads[0] = num_threads
+    omp_ctx().own_icvs().nthreads[0] = num_threads
 
 
 def omp_get_num_threads() -> pyint:
@@ -94,7 +94,7 @@ def omp_get_thread_num() -> pyint:
     Returns:
         pyint: Zero-based thread number.
     """
-    return omp_ctx().icvs.thread_num
+    return omp_ctx().thread_num
 
 
 def omp_in_parallel() -> bool:
@@ -117,7 +117,7 @@ def omp_set_dynamic(dynamic_threads: bool) -> None:
     Args:
         dynamic_threads (bool): True to allow dynamic threads, False to disable.
     """
-    omp_ctx().icvs.dyn = dynamic_threads
+    omp_ctx().own_icvs().dyn = dynamic_threads
 
 
 def omp_get_dynamic() -> bool:
@@ -193,7 +193,7 @@ def omp_set_schedule(kind: omp_sched_t, chunk_size: pyint) -> None:
     typekind = kind & 0x3
     if typekind < omp_sched_static or typekind > omp_sched_auto:
         return
-    run_sched: RunSched = omp_ctx().icvs.run_sched
+    run_sched: RunSched = omp_ctx().own_icvs().run_sched
     run_sched.chunksize = chunk_size if chunk_size > 0 else -1
     run_sched.type = _omp_sched2run[typekind]
     run_sched.monotonic = typekind != kind
@@ -277,8 +277,8 @@ def omp_get_ancestor_thread_num(level: pyint) -> pyint:
     Returns:
         pyint: Thread number of ancestor.
     """
-    icvs: Data | None = _icvs_of_level(level)
-    return -1 if icvs is None else icvs.thread_num
+    task: Task | None = _task_of_level(level)
+    return -1 if task is None else task.thread_num
 
 
 def omp_get_team_size(level: pyint) -> pyint:
@@ -293,12 +293,12 @@ def omp_get_team_size(level: pyint) -> pyint:
     Returns:
         pyint: Team size.
     """
-    icvs: Data | None = _icvs_of_level(level)
-    return -1 if icvs is None else icvs.team_size
+    task: Task | None = _task_of_level(level)
+    return -1 if task is None else task.env.data.team_size
 
 
-def _icvs_of_level(level: pyint) -> Data | None:
-    """Find the ICVs that the encountering task had at a nesting level.
+def _task_of_level(level: pyint) -> Task | None:
+    """Find the task that the encountering thread had at a nesting level.
 
     The tasks of a thread are linked to the one of the thread that created its team, so going up the chain gives
     the ancestors of the current thread. The task of the level has the thread number and the team size of the
@@ -308,15 +308,15 @@ def _icvs_of_level(level: pyint) -> Data | None:
         level (pyint): Nesting level, from 0 (the initial task) to `omp_get_level()`.
 
     Returns:
-        Data | None: The ICVs of the task at that level, or None if the level does not exist.
+        Task | None: The task at that level, or None if the level does not exist.
     """
     ctx = omp_ctx()
     if level < 0 or level > ctx.icvs.levels:
         return None
     task: Task | None = ctx.task
     while task is not None:
-        if task.icvs.levels == level:
-            return task.icvs
+        if task.env.data.levels == level:
+            return task
         task = task._return_to  # noqa: SLF001
     return None
 

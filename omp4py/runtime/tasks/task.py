@@ -22,7 +22,7 @@ from omp4py.runtime.lowlevel.atomic import AtomicInt, AtomicObject
 from omp4py.runtime.lowlevel.mutex import Event
 
 if typing.TYPE_CHECKING:
-    from omp4py.runtime.icvs import Data
+    from omp4py.runtime.icvs import ICVRef
     from omp4py.runtime.lowlevel.numeric import pyint
 
 
@@ -75,17 +75,21 @@ class Task:
 
     Attributes:
         _return_to (Task | None): Previous task to restore after execution.
+        thread_num (pyint): Number that the thread that executes the task has in its team. It is set when a thread
+            starts the task, from the context, and it is only valid while the task is being executed.
         shared (SharedContext): Shared execution state across threads.
-        icvs (Data): Internal control variables for runtime behavior.
+        env (ICVRef): Reference to the internal control variables of the task. The worksharing constructs that the
+            task contains share it, so they have the same ICVs.
         barrier (Barrier): Synchronization barrier for the task team.
     """
 
     _return_to: Task | None
+    thread_num: pyint
     shared: SharedContext
-    icvs: Data
+    env: ICVRef
     barrier: Barrier
 
-    def _new_task(self, shared: SharedContext, icvs: Data, barrier: Barrier) -> Task:
+    def _new_task(self, shared: SharedContext, env: ICVRef, barrier: Barrier) -> Task:
         """Initialize a new task instance.
 
         This method sets up the execution context for a task, including
@@ -94,15 +98,16 @@ class Task:
 
         Args:
             shared (SharedContext): Shared execution context.
-            icvs (Data): Internal control variables.
+            env (ICVRef): Reference to the internal control variables.
             barrier (Barrier): Synchronization barrier for the task.
 
         Returns:
             Task: Initialized task instance.
         """
         self._return_to = None
+        self.thread_num = 0
         self.shared = shared
-        self.icvs = icvs
+        self.env = env
         self.barrier = barrier
         return self
 

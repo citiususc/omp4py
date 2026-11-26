@@ -188,7 +188,7 @@ class ForTask(Task):
             ForTask: Initialized task.
         """
         obj: ForTask = ForTask.__new__(ForTask)
-        obj._new_task(ctx.task.shared, ctx.icvs, ctx.task.barrier)
+        obj._new_task(ctx.task.shared, ctx.task.env, ctx.task.barrier)
         obj.bounds = bounds
         obj.kind = for_next_static
         obj.ordered = None
@@ -282,7 +282,7 @@ def for_init(bounds: ForBounds, modifier: pyint, schedule: pyint, chunk: pyint, 
 
     if schedule == _static:
         bounds.step *= ctx.icvs.team_size - 1
-        bounds.count += bounds.chunk * ctx.icvs.thread_num - bounds.step
+        bounds.count += bounds.chunk * ctx.thread_num - bounds.step
     else:
         task.shared_count = cython.cast(
             ForShared,
@@ -354,7 +354,7 @@ def for_next_guided(bounds: ForBounds) -> bool:
     shared_count = cython.cast(AtomicInt, task.shared_count)
     step: pyint = 1 if bounds.collapse > 1 else bounds.rs[_r_step]
     stop: pyint = bounds.its if bounds.collapse > 1 else bounds.rs[_r_stop]
-    num_threads: pyint = task.icvs.team_size
+    num_threads: pyint = task.env.data.team_size
     min_iterations: pyint = bounds.step // step  # `bounds.step` keeps the chunk size of the clause
 
     while True:
@@ -423,7 +423,7 @@ def fix_bounds(bounds: ForBounds) -> bool:
         ctx = omp_ctx()
         task = cython.cast(ForTask, ctx.task)
         ordered = cython.cast(OrderedShared, task.ordered)
-        ordered.starts[ctx.icvs.thread_num] = count * (-1 if bounds.chunk < 0 else 1)
+        ordered.starts[ctx.thread_num] = count * (-1 if bounds.chunk < 0 else 1)
         task.entered = False
         if ordered.waiters.fetch_add(0) > 0:  # atomic, so a thread that is about to wait is not missed
             cython.cast(Event, ordered.event.exchange(Event.new())).notify()
@@ -502,7 +502,7 @@ def ordered_start() -> None:
 
     sign: pyint = -1 if task.bounds.chunk < 0 else 1
     expected: pyint = (task.bounds.count - task.bounds.chunk) * sign  # where the current chunk starts
-    me: pyint = ctx.icvs.thread_num
+    me: pyint = ctx.thread_num
     ordered.waiters.fetch_add(1)
     while True:
         # Get the event before checking the condition, so a notification can not be lost
@@ -563,7 +563,7 @@ class SectionsTask(Task):
             SectionsTask: Initialized task.
         """
         obj: SectionsTask = SectionsTask.__new__(SectionsTask)
-        obj._new_task(ctx.task.shared, ctx.icvs, ctx.task.barrier)
+        obj._new_task(ctx.task.shared, ctx.task.env, ctx.task.barrier)
         obj.sections_shared = sections_shared
         return obj
 
@@ -700,7 +700,7 @@ class SingleTask(Task):
             SingleTask: Initialized task.
         """
         obj: SingleTask = SingleTask.__new__(SingleTask)
-        obj._new_task(ctx.task.shared, ctx.icvs, ctx.task.barrier)
+        obj._new_task(ctx.task.shared, ctx.task.env, ctx.task.barrier)
         obj.single_shared = single_shared
         return obj
 

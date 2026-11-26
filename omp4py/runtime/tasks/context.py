@@ -23,9 +23,12 @@ from __future__ import annotations
 import typing
 
 # BEGIN_CYTHON_IMPORTS
-from omp4py.runtime.icvs import Data, defaults
+from omp4py.runtime.icvs import Data, ICVRef, defaults
 from omp4py.runtime.lowlevel import threadlocal
 from omp4py.runtime.tasks.task import Barrier, SharedContext, Task, TPrivRef
+
+if typing.TYPE_CHECKING:
+    from omp4py.runtime.lowlevel.numeric import pyint
 
 # END_CYTHON_IMPORTS
 
@@ -40,12 +43,14 @@ class TaskContext:
     Attributes:
         icvs (Data): Internal control variables for the runtime.
         task (Task): The currently executing task.
+        thread_num (pyint): Number of the thread in the team of its current parallel region.
         tpvars (list[TPrivRef]): The `threadprivate` variables stored in the runtime state.
         all_tpvars (list[list[TPrivRef]] | None): Collection of thread-private
             variables for all threads, preserved beyond thread team lifetime.
     """
     icvs: Data
     task: Task
+    thread_num: pyint
     tpvars: list[TPrivRef]
     all_tpvars: list[list[TPrivRef]] | None
 
@@ -62,7 +67,8 @@ class TaskContext:
         """
         obj: TaskContext = TaskContext.__new__(TaskContext)
         obj.task = task
-        obj.icvs = task.icvs
+        obj.icvs = task.env.data
+        obj.thread_num = 0
         obj.tpvars = tpvars
         obj.all_tpvars = None
         return obj
@@ -72,23 +78,49 @@ class TaskContext:
 
         The given task becomes the currently executing task. The previous
         task is stored so that execution can be resumed later via `pop()`.
+        The task takes the number that the thread has in its team, which is
+        the one of the context. Whoever starts the implicit task of a thread
+        in a new team has to set it in the context first.
 
         Args:
             task (Task): The task to switch to.
         """
         task._return_to = self.task # noqa: SLF001
         self.task = task
-        self.icvs = task.icvs
+        self.icvs = task.env.data
+        task.thread_num = self.thread_num
+
+    def own_icvs(self) -> Data:
+        """Get the ICVs of the current task so that they can be modified.
+
+        A task that is created inherits the ICVs of the task that creates it, and it does so without copying them: both
+        hold the same `Data`, which is marked as shared. Nobody modifies a shared `Data`. The one that wants to change
+        an ICV calls this method, which gives a copy of its own to the current task and leaves the original as it was,
+        so the tasks that were created before see the values that the ICVs had when they were created. The copy is
+        put in the `ICVRef` of the task, which the worksharing constructs that it contains share, so they see it too.
+
+        Returns:
+            Data: The ICVs of the current task, which nobody else holds.
+        """
+        icvs: Data = self.icvs
+        if icvs.shared:
+            icvs = icvs.copy()
+            self.task.env.data = icvs
+            self.icvs = icvs
+        return icvs
 
     def pop(self) -> None:
         """Restore the previously executing task.
 
         If a previous task was saved by `push()`, it is restored as the
         currently executing task along with its associated runtime state.
+        The thread gets back the number that it had in the team of the restored task.
         """
-        if self.task._return_to is not None: # noqa: SLF001
-            self.task = self.task._return_to # noqa: SLF001
-            self.icvs = self.task.icvs
+        previous: Task | None = self.task._return_to # noqa: SLF001
+        if previous is not None:
+            self.task = previous
+            self.icvs = previous.env.data
+            self.thread_num = previous.thread_num
 
 
 class ImplicitTask(Task):
@@ -107,7 +139,7 @@ class ImplicitTask(Task):
             context and default internal control variables (ICVs).
         """
         obj: ImplicitTask = ImplicitTask.__new__(ImplicitTask)
-        obj._new_task(SharedContext.new(), defaults.copy(), Barrier.new(1))
+        obj._new_task(SharedContext.new(), ICVRef.new(defaults.copy()), Barrier.new(1))
         return obj
 
 

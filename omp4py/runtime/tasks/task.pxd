@@ -1,7 +1,7 @@
 cimport cython
 from cpython.object cimport Py_TYPE, PyTypeObject
 
-from omp4py.runtime.icvs cimport Data
+from omp4py.runtime.icvs cimport ICVRef
 from omp4py.runtime.lowlevel.atomic cimport AtomicInt, AtomicObject
 from omp4py.runtime.lowlevel.numeric cimport pyint
 
@@ -14,11 +14,12 @@ cdef inline bint instanceof(object obj, type cls):
 
 cdef class Task:
     cdef SharedContext shared
-    cdef Data icvs
+    cdef ICVRef env
     cdef Task _return_to
+    cdef pyint thread_num
     cdef Barrier barrier
 
-    cdef Task _new_task(self, SharedContext shared, Data icvs, Barrier barrier)
+    cdef Task _new_task(self, SharedContext shared, ICVRef env, Barrier barrier)
 
 @cython.final
 cdef class SharedItem:

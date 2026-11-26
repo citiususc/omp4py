@@ -256,7 +256,7 @@ def set_defaults() -> None:
     icvs.defaults.active_levels = 0
     icvs.defaults.levels = 0
     icvs.defaults.team_size = 1
-    icvs.defaults.thread_num = 0
+    icvs.defaults.shared = False
     icvs.defaults.device_vars = icvs.Device.__new__(icvs.Device)
     icvs.defaults.device_vars.threads_busy = AtomicInt.new(1)
     icvs.defaults.global_vars = icvs.Global.__new__(icvs.Global)

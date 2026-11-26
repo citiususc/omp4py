@@ -52,12 +52,19 @@ cdef class Data:
     cdef pyint default_device
     ##
     cdef pyint team_size
-    cdef pyint thread_num
+    cdef bint shared
     ##
     cdef Device device_vars
     cdef Global global_vars
     cdef ImplicitTask implicit_task_vars
 
     cdef Data copy(self)
+
+@cython.final
+cdef class ICVRef:
+    cdef Data data
+
+    @staticmethod
+    cdef ICVRef new(Data data)
 
 cdef Data defaults

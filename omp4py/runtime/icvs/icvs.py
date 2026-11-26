@@ -30,7 +30,7 @@ from omp4py.runtime.lowlevel.numeric import new_pyint_array, pyint, pyint_array
 # END_CYTHON_IMPORTS
 
 # BEGIN_CYTHON_IGNORE
-__all__ = ["Data", "Device", "Global", "ImplicitTask", "PlacePartition", "RunSched", "defaults"]
+__all__ = ["Data", "Device", "Global", "ICVRef", "ImplicitTask", "PlacePartition", "RunSched", "defaults"]
 
 defaults: Data
 
@@ -204,8 +204,8 @@ class Data:
             `default-device-var` ICV. Specifies the default target device.
 
         team_size (pyint): Size of the current team (implementation state).
-        thread_num (pyint): Thread identifier within the team
-            (implementation state).
+        shared (bool): Tells that a task that has been created holds this object, so nobody can modify it: whoever
+            wants to change an ICV takes its own copy first (`TaskContext.own_icvs`). A copy is never shared.
 
         device_vars (Device): Device-related ICV group.
         global_vars (Global): Global ICV group.
@@ -224,7 +224,7 @@ class Data:
     default_device: pyint
     ## Implementation States
     team_size: pyint
-    thread_num: pyint
+    shared: bool
     ## ICV groups
     device_vars: Device
     global_vars: Global
@@ -249,11 +249,39 @@ class Data:
         obj.default_device = self.default_device
         ## Implementation States
         obj.team_size = self.team_size
-        obj.thread_num = self.thread_num
+        obj.shared = False
         ## ICV groups
         obj.device_vars = self.device_vars
         obj.global_vars = self.global_vars
         obj.implicit_task_vars = self.implicit_task_vars
+        return obj
+
+
+class ICVRef:
+    """Reference to the ICVs of a task.
+
+    A task does not hold its `Data` directly but through this object, which the task shares with the constructs that
+    have the same ICVs as it (the worksharing constructs that it contains). So when the task has to change its `Data`
+    for a copy of its own (see `TaskContext.own_icvs`), all of them see the new one at once.
+
+    Attributes:
+        data (Data): The ICVs.
+    """
+
+    data: Data
+
+    @staticmethod
+    def new(data: Data) -> ICVRef:
+        """Create a reference to some ICVs.
+
+        Args:
+            data (Data): The ICVs.
+
+        Returns:
+            ICVRef: Reference to them.
+        """
+        obj: ICVRef = ICVRef.__new__(ICVRef)
+        obj.data = data
         return obj
 
 
