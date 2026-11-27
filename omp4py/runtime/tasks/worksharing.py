@@ -188,7 +188,7 @@ class ForTask(Task):
             ForTask: Initialized task.
         """
         obj: ForTask = ForTask.__new__(ForTask)
-        obj._new_task(ctx.task.shared, ctx.task.env, ctx.task.barrier)
+        obj._new_task(ctx.task.shared, ctx.task.env, ctx.task.team, ctx.task)
         obj.bounds = bounds
         obj.kind = for_next_static
         obj.ordered = None
@@ -563,7 +563,7 @@ class SectionsTask(Task):
             SectionsTask: Initialized task.
         """
         obj: SectionsTask = SectionsTask.__new__(SectionsTask)
-        obj._new_task(ctx.task.shared, ctx.task.env, ctx.task.barrier)
+        obj._new_task(ctx.task.shared, ctx.task.env, ctx.task.team, ctx.task)
         obj.sections_shared = sections_shared
         return obj
 
@@ -700,7 +700,7 @@ class SingleTask(Task):
             SingleTask: Initialized task.
         """
         obj: SingleTask = SingleTask.__new__(SingleTask)
-        obj._new_task(ctx.task.shared, ctx.task.env, ctx.task.barrier)
+        obj._new_task(ctx.task.shared, ctx.task.env, ctx.task.team, ctx.task)
         obj.single_shared = single_shared
         return obj
 

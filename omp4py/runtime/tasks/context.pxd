@@ -9,6 +9,7 @@ cdef class TaskContext:
     cdef Data icvs
     cdef Task task
     cdef pyint thread_num
+    cdef pyint depth
     cdef list[TPrivRef] tpvars
     cdef list[list[TPrivRef]] all_tpvars
 

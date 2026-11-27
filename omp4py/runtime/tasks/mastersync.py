@@ -16,10 +16,10 @@ import typing
 # BEGIN_CYTHON_IMPORTS
 from omp4py.runtime.lowlevel.mutex import Mutex
 from omp4py.runtime.tasks.context import omp_ctx
+from omp4py.runtime.tasks.scheduler import barrier_wait
 
 if typing.TYPE_CHECKING:
     from omp4py.runtime.lowlevel.numeric import pyint
-    from omp4py.runtime.tasks.task import Barrier
 
 # END_CYTHON_IMPORTS
 
@@ -55,10 +55,7 @@ def barrier() -> None:
     tasks if the runtime scheduler provides work, improving overall
     utilization.
     """
-    barrier_: Barrier = omp_ctx().task.barrier
-
-    while not barrier_.wait():
-        pass  # here a thread can consume tasks
+    barrier_wait(omp_ctx())
 
 
 def masked(select: pyint) -> bool:

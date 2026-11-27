@@ -14,8 +14,8 @@ The queue is a ring (a `list` whose size is a power of two) split in two zones b
 - The private zone belongs to the owner: `push` and `pop` work on it with no mutex and no atomic operation, so a
   thread that creates tasks is not slowed down by the threads that steal from it.
 - The shared zone is the one that thieves steal from, with the mutex of the queue taken. The owner only takes the
-  mutex to move the split: to make tasks visible (`_release`, when the shared zone is empty and the private one has at
-  least two tasks, it moves the older half) or to take back a task of the shared zone when its private zone is empty.
+  mutex to move the split: to make tasks visible (`_release`, when the shared zone is empty it moves the older half of
+  the private zone, or the only task) or to take back a task of the shared zone when its private zone is empty.
 
 The number of tasks of the shared zone is kept in an atomic, so that a thread can see that there is nothing to steal
 without taking the mutex. A thief that finds the mutex busy does not wait for it: it gives up and goes to another
@@ -153,9 +153,8 @@ class TaskQueue:
                 self._release()
             return False
         _slot_put(self, tail, task)
-        tail += 1
-        self._tail = tail
-        if self._shared.get() == 0 and tail - self._split > 1:
+        self._tail = tail + 1
+        if self._shared.get() == 0:  # nothing to steal: even a lone task is given, the owner may be busy for long
             self._release()
         return True
 
@@ -227,13 +226,20 @@ class TaskQueue:
         """
         return self._shared.get()
 
-    def _release(self) -> None:
-        """Move the older half of the private zone to the shared zone.
+    def raise_limit(self) -> None:
+        """Double the maximum number of tasks of the queue. Only the owner of the queue calls it.
 
-        The private zone has to have two tasks or more.
+        It is for the caller that cannot execute a task at once (it is too deep in the stack) when `push` refuses it.
+        """
+        self._max_size <<= 1
+
+    def _release(self) -> None:
+        """Move the older half of the private zone to the shared zone (all of it if it has one task).
+
+        The private zone has to have a task.
         """
         self._lock.lock()
-        split: pyint = self._split + ((self._tail - self._split) >> 1)
+        split: pyint = self._split + ((self._tail - self._split + 1) >> 1)
         self._split = split
         self._shared.set(split - self._head.get())
         self._lock.unlock()

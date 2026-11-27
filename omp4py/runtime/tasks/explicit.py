@@ -20,6 +20,7 @@ import cython
 from omp4py.runtime.icvs import ICVRef
 from omp4py.runtime.lowlevel.atomic import AtomicInt
 from omp4py.runtime.tasks.task import Task
+from omp4py.runtime.workqueue.team import Team
 
 if typing.TYPE_CHECKING:
     from omp4py.runtime.icvs import Data
@@ -36,7 +37,7 @@ __all__ = ["ExplicitTask", "execute"]
 class ExplicitTask(Task):
     """Descriptor of an explicit task.
 
-    The task shares the shared context and the barrier of the task that creates it, and it inherits its ICVs without
+    The task shares the shared context and the team of the task that creates it, and it inherits its ICVs without
     copying them (see `TaskContext.own_icvs`).
 
     Attributes:
@@ -71,11 +72,10 @@ class ExplicitTask(Task):
         if not icvs.shared:  # nobody modifies them from now on: the one that wants to takes a copy
             icvs.shared = True
         obj: ExplicitTask = ExplicitTask.__new__(ExplicitTask)
-        obj._new_task(parent.shared, ICVRef.new(icvs), parent.barrier)
+        obj._new_task(parent.shared, ICVRef.new(icvs), parent.team, parent)
         obj.f = f
         obj.parent = parent
-        obj.group = parent.group
-        obj.is_final = is_final or parent.is_final
+        obj.is_final = obj.is_final or is_final
         obj.priority = min(priority, icvs.global_vars.max_task_priority)
         parent.child_counter().add(1)
         if obj.group is not None:
@@ -109,7 +109,11 @@ def finish(task: ExplicitTask) -> None:
     Args:
         task (ExplicitTask): Task that has ended.
     """
-    children: AtomicInt = cython.cast(AtomicInt, task.parent.children)
-    children.sub(1)
+    parent: Task = task.parent
+    children: AtomicInt = cython.cast(AtomicInt, parent.children)
+    if children.sub(1) == 0:  # the thread of the parent may be asleep waiting for this
+        team: Team | None = parent.team
+        if team is not None:
+            team.wake(parent.thread_num)
     if task.group is not None:
         task.group.count.sub(1)

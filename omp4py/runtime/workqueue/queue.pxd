@@ -38,6 +38,8 @@ cdef class TaskQueue:
 
     cdef pyint stealable(self) noexcept
 
+    cdef void raise_limit(self) noexcept
+
     cdef void _release(self) noexcept
 
     cdef bint _make_room(self, pyint tail) except -1

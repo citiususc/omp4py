@@ -26,7 +26,7 @@ import typing
 from omp4py.runtime.icvs import Data, ICVRef, defaults
 from omp4py.runtime.lowlevel import threadlocal
 from omp4py.runtime.lowlevel.mutex import owner_set
-from omp4py.runtime.tasks.task import Barrier, SharedContext, Task, TPrivRef
+from omp4py.runtime.tasks.task import SharedContext, Task, TPrivRef
 
 if typing.TYPE_CHECKING:
     from omp4py.runtime.lowlevel.numeric import pyint
@@ -45,6 +45,8 @@ class TaskContext:
         icvs (Data): Internal control variables for the runtime.
         task (Task): The currently executing task.
         thread_num (pyint): Number of the thread in the team of its current parallel region.
+        depth (pyint): Number of tasks that the thread has started inside the call that created them (see
+            `tasks/scheduler`), to keep the stack from growing without limit.
         tpvars (list[TPrivRef]): The `threadprivate` variables stored in the runtime state.
         all_tpvars (list[list[TPrivRef]] | None): Collection of thread-private
             variables for all threads, preserved beyond thread team lifetime.
@@ -52,6 +54,7 @@ class TaskContext:
     icvs: Data
     task: Task
     thread_num: pyint
+    depth: pyint
     tpvars: list[TPrivRef]
     all_tpvars: list[list[TPrivRef]] | None
 
@@ -70,6 +73,7 @@ class TaskContext:
         obj.task = task
         obj.icvs = task.env.data
         obj.thread_num = 0
+        obj.depth = 0
         obj.tpvars = tpvars
         obj.all_tpvars = None
         return obj
@@ -142,7 +146,7 @@ class ImplicitTask(Task):
             context and default internal control variables (ICVs).
         """
         obj: ImplicitTask = ImplicitTask.__new__(ImplicitTask)
-        obj._new_task(SharedContext.new(), ICVRef.new(defaults.copy()), Barrier.new(1))
+        obj._new_task(SharedContext.new(), ICVRef.new(defaults.copy()), None, None)
         return obj
 
 

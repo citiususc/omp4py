@@ -23,6 +23,8 @@ cdef class Sleepers:
 
     cdef bint wake_one(self, pyint tid)
 
+    cdef bint wake(self, pyint tid)
+
     cdef pyint wake_all(self)
 
     cdef bint any_sleeping(self) noexcept

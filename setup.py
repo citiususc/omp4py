@@ -51,6 +51,7 @@ extensions: list[str] = [
     "omp4py/runtime/lowlevel/numeric.pyx",
     "omp4py/runtime/lowlevel/threadlocal.py",
     # workqueue
+    "omp4py/runtime/workqueue/team.py",
     "omp4py/runtime/workqueue/queue.py",
     "omp4py/runtime/workqueue/rng.py",
     "omp4py/runtime/workqueue/sleeper.py",
@@ -58,6 +59,7 @@ extensions: list[str] = [
     "omp4py/runtime/tasks/mastersync.py",
     "omp4py/runtime/tasks/context.py",
     "omp4py/runtime/tasks/explicit.py",
+    "omp4py/runtime/tasks/scheduler.py",
     "omp4py/runtime/tasks/parallelism.py",
     "omp4py/runtime/tasks/privatization.py",
     "omp4py/runtime/tasks/task.py",

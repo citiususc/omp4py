@@ -153,6 +153,21 @@ class Sleepers:
                 return True
         return False
 
+    def wake(self, tid: pyint) -> bool:
+        """Wake up a given thread if it is sleeping.
+
+        Args:
+            tid (pyint): Number of the thread to wake up.
+
+        Returns:
+            bool: `True` if the thread was sleeping (or about to sleep) and has been woken up.
+        """
+        event: Event | None = _slot_take(self, tid)
+        if event is not None:
+            event.notify()
+            return True
+        return False
+
     def wake_all(self) -> pyint:
         """Wake up all the sleeping threads.
 

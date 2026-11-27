@@ -4,6 +4,7 @@ from cpython.object cimport Py_TYPE, PyTypeObject
 from omp4py.runtime.icvs cimport ICVRef
 from omp4py.runtime.lowlevel.atomic cimport AtomicInt, AtomicObject
 from omp4py.runtime.lowlevel.numeric cimport pyint
+from omp4py.runtime.workqueue.team cimport Team
 
 
 cdef inline bint same_class(object obj1, object obj2):
@@ -20,9 +21,9 @@ cdef class Task:
     cdef AtomicInt children
     cdef bint is_final
     cdef pyint thread_num
-    cdef Barrier barrier
+    cdef Team team
 
-    cdef Task _new_task(self, SharedContext shared, ICVRef env, Barrier barrier)
+    cdef void _new_task(self, SharedContext shared, ICVRef env, Team team, Task parent)
 
     cdef AtomicInt child_counter(self)
 
@@ -56,21 +57,6 @@ cdef class SharedContext:
     cdef object get(self, type cls)
 
     cdef object sync(self, object obj)
-
-
-@cython.final
-cdef class Barrier:
-    cdef pyint _parties
-    cdef AtomicInt _waiting
-    cdef AtomicObject _event
-    cdef pyint _gen
-
-    @staticmethod
-    cdef Barrier new(pyint parties)
-
-    cdef bint wait(self)
-
-    cdef void interrupt(self)
 
 
 @cython.final

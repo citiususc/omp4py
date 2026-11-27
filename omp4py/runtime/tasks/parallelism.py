@@ -24,7 +24,8 @@ from omp4py.runtime.lowlevel.numeric import new_pyint_array, pyint
 from omp4py.runtime.lowlevel.threadlocal import threadlocal_set
 from omp4py.runtime.tasks.mastersync import barrier
 from omp4py.runtime.tasks.context import TaskContext, omp_ctx
-from omp4py.runtime.tasks.task import Barrier, SharedContext, Task
+from omp4py.runtime.tasks.task import SharedContext, Task
+from omp4py.runtime.workqueue.team import Team
 from omp4py.runtime.tasks.threadprivate import TPrivRef, copy_private, map_privates, update_privates
 
 if typing.TYPE_CHECKING:
@@ -59,7 +60,7 @@ class ParallelTask(Task):
         f: Callable[[], None],
         shared: SharedContext,
         icvs: Data,
-        barrier: Barrier,
+        team: Team | None,
     ) -> ParallelTask:
         """Create a new parallel task instance.
 
@@ -69,13 +70,13 @@ class ParallelTask(Task):
             f (Callable[[], None]): Function executed in the parallel region.
             shared (SharedContext): Shared execution context across threads.
             icvs (Data): Internal control variables for execution.
-            barrier (Barrier): Synchronization barrier for the task.
+            team (Team | None): What the threads of the team share, `None` if it has one thread.
 
         Returns:
             ParallelTask: A newly initialized parallel task.
         """
         obj: ParallelTask = ParallelTask.__new__(ParallelTask)
-        obj._new_task(shared, ICVRef.new(icvs), barrier)
+        obj._new_task(shared, ICVRef.new(icvs), team, None)
         obj.init = init
         obj.f = f
         return obj
@@ -135,7 +136,7 @@ def _parallel_thread_init(  # noqa: PLR0913, PLR0917
     f: Callable[[], None],
     shared: SharedContext,
     icvs: Data,
-    barrier: Barrier,
+    team: Team | None,
     thread_num: pyint,
 ) -> None:
     """Initialize a new thread for a parallel region.
@@ -151,11 +152,11 @@ def _parallel_thread_init(  # noqa: PLR0913, PLR0917
         f (Callable[[], None]): Parallel function executed by the thread.
         shared (SharedContext): Shared execution context of the team. The thread makes its own mirror of it.
         icvs (Data): Internal control variables of the region. The thread makes its own copy of them.
-        barrier (Barrier): Barrier of the team.
+        team (Team | None): What the threads of the team share, `None` if it has one thread.
         thread_num (pyint): Number of the thread in the team.
     """
     ctx = TaskContext.new(parent, tpvars)
-    task = ParallelTask.new(init, f, shared.mirror(), icvs.copy(), barrier)
+    task = ParallelTask.new(init, f, shared.mirror(), icvs.copy(), team)
     ctx.thread_num = thread_num
     ctx.push(task)
     threadlocal_set(ctx)
@@ -267,16 +268,16 @@ def parallel(
 
     init: Callable[[], None] | None = get_copyin(ctx, copyin) if len(copyin) else None
     shared = SharedContext.new()
-    barrier = Barrier.new(new_icvs.team_size)
+    team = Team.new(new_icvs.team_size) if new_icvs.team_size > 1 else None
 
     i: pyint
     threads: list[threading.Thread] = []
     for i in range(new_icvs.team_size - 1, 0, -1):  # TODO: affinity and timeout pool
         # each thread creates its own context (see _parallel_thread_init)
-        args = (ctx.task, [] if all_tpvars is None else all_tpvars[i], init, f, shared, new_icvs, barrier, i)
+        args = (ctx.task, [] if all_tpvars is None else all_tpvars[i], init, f, shared, new_icvs, team, i)
         threads.append(threading.Thread(target=_parallel_thread_init, args=args))
         threads[len(threads) - 1].start()
-    task = ParallelTask.new(init, f, shared.mirror(), new_icvs.copy(), barrier)
+    task = ParallelTask.new(init, f, shared.mirror(), new_icvs.copy(), team)
     ctx.thread_num = 0
     ctx.push(task)
 

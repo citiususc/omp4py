@@ -5,8 +5,8 @@ all runtime constructs in the OpenMP-like execution model implemented by
 `omp4py`.
 
 It also provides shared execution state management (`SharedContext`)
-and synchronization primitives (`Barrier`) used to coordinate thread
-teams during parallel regions.
+and the `Team` of a parallel region (queues of tasks and barrier), which the
+tasks of the region share.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ import cython
 
 # BEGIN_CYTHON_IMPORTS
 from omp4py.runtime.lowlevel.atomic import AtomicInt, AtomicObject
-from omp4py.runtime.lowlevel.mutex import Event
+from omp4py.runtime.workqueue.team import Team
 
 if typing.TYPE_CHECKING:
     from omp4py.runtime.icvs import ICVRef
@@ -85,7 +85,8 @@ class Task:
         shared (SharedContext): Shared execution state across threads.
         env (ICVRef): Reference to the internal control variables of the task. The worksharing constructs that the
             task contains share it, so they have the same ICVs.
-        barrier (Barrier): Synchronization barrier for the task team.
+        team (Team | None): What the threads of the team share (queues of tasks, barrier). A team of one thread has
+            none: it executes its tasks at once and has nobody to wait for.
     """
 
     _return_to: Task | None
@@ -95,32 +96,31 @@ class Task:
     thread_num: pyint
     shared: SharedContext
     env: ICVRef
-    barrier: Barrier
+    team: Team | None
 
-    def _new_task(self, shared: SharedContext, env: ICVRef, barrier: Barrier) -> Task:
+    def _new_task(self, shared: SharedContext, env: ICVRef, team: Team | None, parent: Task | None) -> None:
         """Initialize a new task instance.
 
         This method sets up the execution context for a task, including
-        shared state, internal control variables, and a team barrier
-        based on the current team size.
+        shared state, internal control variables and the team. A task that is created inside another one inherits
+        its `taskgroup` region and whether it is final. If it has the same ICVs as the other (a worksharing
+        construct, which is part of the task that contains it) the tasks that it creates are children of that task,
+        and they are counted together; otherwise it is a task of its own and it counts its children.
 
         Args:
             shared (SharedContext): Shared execution context.
             env (ICVRef): Reference to the internal control variables.
-            barrier (Barrier): Synchronization barrier for the task.
-
-        Returns:
-            Task: Initialized task instance.
+            team (Team | None): Team of the task.
+            parent (Task | None): Task that is executing when this one is created, `None` for the first task of a thread.
         """
         self._return_to = None
-        self.group = None
-        self.children = None
-        self.is_final = False
+        self.group = None if parent is None else parent.group
+        self.children = parent.child_counter() if parent is not None and env is parent.env else None
+        self.is_final = False if parent is None else parent.is_final
         self.thread_num = 0
         self.shared = shared
         self.env = env
-        self.barrier = barrier
-        return self
+        self.team = team
 
     def child_counter(self) -> AtomicInt:
         """Get the counter of the unfinished children of the task, which is created the first time.
@@ -293,72 +293,6 @@ class SharedContext:
             )
             os._exit(1)
         return stored.value
-
-
-class Barrier:
-    """Reusable synchronization barrier for thread teams.
-
-    This barrier implements a phase-based synchronization mechanism where
-    all threads in a team must reach the barrier before any can proceed.
-
-    It supports reuse across multiple synchronization cycles using a
-    generation counter.
-
-    Attributes:
-        _parties (pyint): Number of participating threads.
-        _waiting (AtomicInt): Current number of waiting threads.
-        _event (AtomicObject[Event]): Event used for blocking/wakeup.
-        _gen (pyint): Barrier generation counter.
-    """
-    _parties: pyint
-    _waiting: AtomicInt
-    _event: AtomicObject[Event]
-    _gen: pyint
-
-    @staticmethod
-    def new(parties: pyint) -> Barrier:
-        """Create a new barrier.
-
-        Args:
-            parties (pyint): Number of threads in the team.
-
-        Returns:
-            Barrier: Initialized barrier instance.
-        """
-        obj: Barrier = Barrier.__new__(Barrier)
-        obj._parties = parties
-        obj._waiting = AtomicInt.new(0)
-        obj._event = AtomicObject.new()
-        obj._event.set(Event.new())
-        obj._gen = 0
-        return obj
-
-    def wait(self) -> bool:
-        """Wait for all threads to reach the barrier.
-
-        Returns:
-            bool: True if the barrier completed a full synchronization
-            cycle during this call. False if the barrier was interrupted.
-        """
-        my_gen = self._gen
-        event = cython.cast(Event, self._event.get())
-        if self._waiting.add(1) == self._parties:
-            self._waiting.set(0)
-            self._gen += 1
-            self.interrupt()
-            return True
-        event.wait()
-        return my_gen < self._gen
-
-    def interrupt(self) -> None:
-        """Interrupt all threads waiting on the barrier.
-
-        This forces all waiting threads to wake up and replaces the
-        underlying event object.
-        """
-        new_event = Event.new()
-        old_event: Event = cython.cast(Event, self._event.exchange(new_event))
-        old_event.notify()
 
 
 class TPrivRef:
