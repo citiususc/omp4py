@@ -39,7 +39,8 @@ while the mutex is held. A thread with no context yet gets one the first time th
 2. allocates a `SharedContext` (lock-free shared state for the team) and a reusable `Barrier`,
 3. for threads `team_size-1 … 1` creates a new `TaskContext`, pushes a `ParallelTask`, and starts a
    `threading.Thread`,
-4. runs `f` in the calling thread as thread 0,
+4. runs `f` in the calling thread as thread 0 (if that is the main thread of a free-threaded 3.14 or 3.15
+   interpreter, with a copy of the bytecode of its own: {ref}`runtime-main-thread-bytecode`),
 5. joins the others.
 
 There is no thread pool yet: every region creates its threads.
@@ -58,6 +59,53 @@ sequenceDiagram
     W-->>P: join
     P-->>G: return
 ```
+
+(runtime-main-thread-bytecode)=
+### The bytecode of the main thread
+
+In the free-threaded builds of CPython 3.14 and 3.15 every thread has an index of *thread-local
+bytecode* (`tlbc_index` in its thread state) and runs its own copy of the specialized bytecode of each
+code object. The main thread has index 0: it runs the original bytecode, which is stored inside the code
+object, while the copies of the other threads (indices 1, 2, ...) are separate allocations. When the
+main thread and another thread run the same **recursive** function at the same time, the other thread is
+about 1.7 times slower. What we measured, with plain `threading`:
+
+- it happens in Windows and Linux, in 3.14 and 3.15, and not in 3.13 (it has no such copies);
+- it needs the main thread: two worker threads, or a worker that creates another one, do not slow each other;
+- it needs the *same code object*: a function with the same source but its own code object does not slow
+  the worker, and the function object and its globals do not matter;
+- it needs recursion (straight-line code, loops, and calls to a shared function are not affected);
+- it is not hyper-threading or the placement of the threads, and giving the main thread another index
+  removes it completely. The cause in CPython is not known.
+
+`parallel()` therefore gives the main thread another index while it runs the region: `tlbc_set(index)`
+before `_parallel_main()` and `tlbc_set(0)` in a `finally`. The frames that already exist keep the index
+they started with, so changing the index between two calls is safe. It is only done when the team has more
+than one thread and `tlbc_get() == 0` (the main thread: the other threads have indices of 1 or more, and
+the master of a nested region is usually one of them).
+
+The index must belong to a live thread state, because CPython only keeps the copies of those indices (it
+frees the rest when the garbage collector runs). `tlbc_master()` (`lowlevel/tlbc.pxd`) is a C function with a
+`static` variable: the first call creates a *dormant* thread state (`PyThreadState_New`, which no thread runs and
+nobody deletes) and keeps its index, and the next calls return it. It does not create a Python thread, so nothing
+appears in `threading.enumerate()`, and the copies persist from one region to the next. The numbers are given
+from the lowest free one, so the threads of a region get the same indices again in the next region.
+
+The functions `tlbc_get`, `tlbc_set` and `tlbc_master` are **only in the compiled runtime**: they are C, with
+`((_PyThreadStateImpl *) tstate)->tlbc_index` from the internal header `pycore_tstate.h`, and only for
+`Py_GIL_DISABLED` and `3.14 <= PY_VERSION_HEX < 3.16`; in other interpreters they return -1 or do nothing. In the
+pure runtime they do nothing (an offset found with `ctypes` cannot be checked, so it was left out).
+
+Things to keep in mind:
+
+- It depends on an internal field of CPython. The range of versions is in `tlbc.pxd`: change it after checking a
+  new one.
+- `OMP4PY_TLBC_MASTER=false` turns it off. It is an implementation variable of the `Global` ICVs
+  (`global_vars.tlbc_master`, read by `icvs/defaults.py` and shown by `OMP_DISPLAY_ENV=verbose`), and `parallel()`
+  reads it from the ICVs of the region.
+- Only the region that changed the index from 0 puts 0 back, so a nested region does not restore it.
+- There is no test for it: if the C code compiles for a version, it works. Check the speed with a `parallel for` of a
+  recursive function with and without `OMP4PY_TLBC_MASTER=false` when you add a version.
 
 ### Worksharing loops
 
@@ -117,6 +165,7 @@ module namespace with `globals()` when the module is compiled.
 reads the `OMP_*` environment variables once at import time and fills `icvs.defaults`;
 `icvs/places.py` parses `OMP_PLACES`.
 
+(runtime-two-runtimes)=
 ## One source, two runtimes
 
 The runtime is written **once**, in Python, and can be used in two forms:

@@ -21,6 +21,7 @@ import cython
 # BEGIN_CYTHON_IMPORTS
 from omp4py.runtime.icvs import ICVRef
 from omp4py.runtime.lowlevel.numeric import new_pyint_array, pyint
+from omp4py.runtime.lowlevel.tlbc import tlbc_get, tlbc_master, tlbc_set
 from omp4py.runtime.lowlevel.threadlocal import threadlocal_set
 from omp4py.runtime.tasks.mastersync import barrier
 from omp4py.runtime.tasks.context import TaskContext, omp_ctx
@@ -281,6 +282,15 @@ def parallel(
     ctx.thread_num = 0
     ctx.push(task)
 
-    _parallel_main()
+    master_bytecode: pyint = -1
+    if new_icvs.team_size > 1 and new_icvs.global_vars.tlbc_master and tlbc_get() == 0:  # the main thread runs it with a copy of its own
+        master_bytecode = tlbc_master()
+        if master_bytecode > 0:
+            tlbc_set(master_bytecode)
+    try:
+        _parallel_main()
+    finally:
+        if master_bytecode > 0:
+            tlbc_set(0)
     for i in range(len(threads)):
         threads[i].join()

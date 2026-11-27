@@ -78,6 +78,9 @@ When you report or compare performance, state the Python version and whether it 
 free-threaded, the OMP4Py {doc}`mode <execution_modes>`, and the number of threads.
 ```
 
+In free-threaded Python 3.14 and 3.15 the compiled runtime applies a workaround for the main thread inside
+parallel regions; see {ref}`runtime-main-thread-bytecode`.
+
 ## The GIL
 
 A normal Python build has the **Global Interpreter Lock**: only one thread executes Python

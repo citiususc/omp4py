@@ -26,6 +26,7 @@ be changed afterwards with the routines of {doc}`runtime_api` (for example
 | `OMP_CANCELLATION` | `true` / `false` | Enable cancellation |
 | `OMP_DEFAULT_DEVICE` | integer | Default device number |
 | `OMP_MAX_TASK_PRIORITY` | integer | Maximum task priority |
+| `OMP4PY_TLBC_MASTER` | `true` / `false` | Default `true`. Compiled runtime in free-threaded Python 3.14 and 3.15 only: the main thread runs a parallel region with a copy of the bytecode of its own, which avoids a slowdown of the interpreter with recursive code. `false` turns it off |
 | `OMP_DISPLAY_ENV` | `true` / `verbose` | Print the ICVs at start-up |
 
 ```bash
@@ -66,10 +67,11 @@ _OPENMP = '201511'
   OMP_THREAD_LIMIT = '2147483648'
   OMP_CANCELLATION = 'FALSE'
   OMP_DEFAULT_DEVICE = '0'
+  OMP4PY_TLBC_MASTER = 'TRUE'
 OPENMP DISPLAY ENVIRONMENT END
 ```
 
-`_OPENMP = '201511'` is the date of OpenMP 4.5, the version OMP4Py implements.
+`_OPENMP = '201511'` is the date of OpenMP 4.5, the version OMP4Py implements. 
 
 ## OMP4Py variables
 
