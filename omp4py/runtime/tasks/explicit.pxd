@@ -11,9 +11,13 @@ cdef class ExplicitTask(Task):
     cdef Task parent
     cdef pyint priority
 
+    cpdef bint descends_from(self, Task ancestor)
+
     @staticmethod
     cdef ExplicitTask new(TaskContext ctx, object f, bint is_final, pyint priority)
 
+
+cdef bint _descends(ExplicitTask task, Task ancestor)
 
 cdef void execute(TaskContext ctx, ExplicitTask task) except *
 

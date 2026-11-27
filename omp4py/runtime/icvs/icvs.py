@@ -88,10 +88,14 @@ class Global:
         max_task_priority (pyint): Corresponds to the
             `max-task-priority-var` ICV. Defines the maximum priority value
             for tasks.
+        tlbc_master (bool): Implementation variable, set by the `OMP4PY_TLBC_MASTER` environment variable. If true (the
+            default), the main thread runs a parallel region with a copy of the bytecode of its own (only the compiled
+            runtime, in free-threaded Python 3.14 and 3.15, see `lowlevel/tlbc`).
     """
 
     cancel: bool
     max_task_priority: pyint
+    tlbc_master: bool
 
     def copy(self) -> Global:
         """Create a shallow copy of the global ICVs.
@@ -102,6 +106,7 @@ class Global:
         obj: Global = Global.__new__(Global)
         obj.cancel = self.cancel
         obj.max_task_priority = self.max_task_priority
+        obj.tlbc_master = self.tlbc_master
         return self
 
 

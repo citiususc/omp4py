@@ -13,6 +13,8 @@ For people who want to understand OMP4Py from the inside, fix bugs, complete Ope
   - The big picture: the preprocessing pipeline, the transformer, the context and the directive parser.
 * - {doc}`runtime`
   - How the runtime works, how pure and compiled versions share one source, and how to build it.
+* - {doc}`tasking`
+  - How explicit tasks are scheduled: the queue with a private and a shared zone, stealing, the barrier, sleeping and `taskwait`.
 * - {doc}`loaders`
   - The import hooks that process and compile packages on the fly, and the `__omp__` folder.
 * - {doc}`adding_directive`

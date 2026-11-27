@@ -69,6 +69,9 @@ accepts. This page explains what each clause **does**, grouped by purpose.
 * - `filter(id)`
   - Thread that runs a `masked` block
   - `masked filter(2)`
+* - `final(expr)`
+  - The task and its descendants are executed at once
+  - `task final(depth > 8)`
 ```
 
 ## Data-sharing clauses

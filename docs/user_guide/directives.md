@@ -38,6 +38,9 @@ inside the directive: `omp("parallel if(word == r'\d')")`.
 | `critical` | One thread at a time runs the block | yes | [critical](#critical) |
 | `barrier` | The whole team waits here | no | [barrier](#barrier) |
 | `ordered` | Run part of a loop iteration in loop order | yes | [ordered](#ordered) |
+| `task` | Create a task that any thread of the team can execute | yes | [task](#task) |
+| `taskwait` | Wait for the tasks that the current task created | no | [taskwait](#taskwait) |
+| `taskyield` | Let the thread execute another task now | no | [taskyield](#taskyield) |
 | `threadprivate` | A global variable with one copy per thread | no | [threadprivate](#threadprivate) |
 | `declare reduction` | Define your own reduction operator | no | [declare reduction](#declare-reduction) |
 
@@ -186,6 +189,100 @@ iterations, while the rest of the iteration still runs in parallel.
 ```text
 [0, 1, 4, 9, 16, 25, 36, 49]
 ```
+
+## task
+
+Creates an **explicit task**: a block of code that some thread of the team executes later, or the
+creating thread executes at once (see the clauses). Tasks are the tool for work that is not a loop:
+recursion, trees, lists of unknown length.
+
+```{literalinclude} ../examples/directives/task.py
+:language: python
+```
+
+```text
+[0, 1, 4, 9, 16, 25, 36, 49, 64, 81]
+```
+
+The thread that reaches the construct does not wait for the task. Tasks are created by every thread
+that executes the construct, so they are usually created inside `single` (or `master`), as above: one
+thread creates them and the whole team executes them. The tasks that a team has created are finished at:
+
+- a `taskwait` of the task that created them (only for its children),
+- a `barrier` (all the tasks of the team), including the implicit barrier at the end of `single`,
+  `for` and `parallel`.
+
+A task can create tasks, and a task does not have to be written inside the `parallel` block: a
+function that is called from the region can create tasks that join the team of the caller (as
+`square_later` does). Outside any parallel region the task is executed at once by the thread that
+creates it.
+
+The classic example is the recursive Fibonacci. Each call creates two tasks, and `taskwait` makes the
+results ready:
+
+```{literalinclude} ../examples/directives/task_fib.py
+:language: python
+```
+
+```text
+6765
+```
+
+`a` and `b` are shared: the tasks write the values that the creator reads. `shared(a)` makes it explicit, but
+the variables that the enclosing function defines are shared by default.
+
+The clauses change how the task is created:
+
+```{literalinclude} ../examples/directives/task_clauses.py
+:language: python
+```
+
+```text
+[('if(false)', True), ('final', True), ('child of a final task', True)]
+```
+
+- `if(expr)`: when `expr` is false the task is **undeferred**: the creating thread executes it at once, and
+  goes on when it ends.
+- `final(expr)`: when `expr` is true the task is **final**, and so are all its descendants: they are
+  **included**, which means that they are executed at once by the thread that creates them, with no
+  queue. `omp_in_final()` tells whether the code runs in a final task ({doc}`runtime_api`).
+- `untied`, `mergeable`, `priority(n)`: hints for the scheduler. 
+- `shared`, `private`, `firstprivate`, `default`: data sharing ({doc}`clauses`).
+- `depend` (dependences between tasks) is not available: it raises `SyntaxError`.
+
+The block of a task is a structured block: no `return`, `yield` or `break`/`continue` out of it.
+
+## taskwait
+
+A stand-alone directive: the current task waits until the tasks that it created (its **children**, not the
+tasks that those created) have finished.
+
+The thread does not sit idle meanwhile: it executes tasks. While a task waits, its thread can only
+start tasks that are **descendants** of the waiting task, which is what OpenMP requires for tied tasks. The
+reason is that the task that starts goes on top of the waiting one in the stack of the thread, so an
+unrelated task could need a lock that the waiting task holds. The `fib` example above relies on this:
+every `taskwait` is waiting for the two tasks that its own call created.
+
+Without `taskwait`, the children are finished anyway at the next barrier of the team, but the code
+that follows the `task` constructs cannot use their results before it.
+
+## taskyield
+
+A stand-alone directive: a **scheduling point**. The current task lets the thread execute another task, if
+there is one that it is allowed to start (a descendant of the current task, as in `taskwait`), and then
+goes on. It is meant for waiting loops, for example for a lock that another task holds:
+
+```{literalinclude} ../examples/directives/taskyield.py
+:language: python
+```
+
+```text
+40
+```
+
+Without the `taskyield`, a task that waits for the lock would occupy its thread doing nothing. A task
+that has not created any task has no descendants, so `taskyield` only lets the processor go to other
+threads.
 
 ## threadprivate
 

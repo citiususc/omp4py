@@ -19,6 +19,8 @@ cdef class Task:
     cdef Task _return_to
     cdef TaskGroup group
     cdef AtomicInt children
+    cdef pyint children_base
+    cdef pyint depth
     cdef bint is_final
     cdef pyint thread_num
     cdef Team team

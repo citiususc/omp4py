@@ -25,4 +25,5 @@ import omp4py.core.preprocessor.transformers.dataenv  #noqa: F401
 import omp4py.core.preprocessor.transformers.mastersync  #noqa: F401
 import omp4py.core.preprocessor.transformers.parallelism  #noqa: F401
 import omp4py.core.preprocessor.transformers.reduction  #noqa: F401
+import omp4py.core.preprocessor.transformers.tasking  #noqa: F401
 import omp4py.core.preprocessor.transformers.worksharing  #noqa: F401

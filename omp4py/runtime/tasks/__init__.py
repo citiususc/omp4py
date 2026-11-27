@@ -23,7 +23,7 @@ from omp4py.runtime.tasks.mastersync import (
 )  # noqa: F401
 from omp4py.runtime.tasks.parallelism import parallel  # noqa: F401
 from omp4py.runtime.tasks.privatization import copy_var, new_var  # noqa: F401
-from omp4py.runtime.tasks.scheduler import spawn  # noqa: F401
+from omp4py.runtime.tasks.scheduler import spawn, taskwait, taskyield  # noqa: F401
 from omp4py.runtime.tasks.task import TPrivRef  # noqa: F401
 from omp4py.runtime.tasks.threadprivate import threadprivate, threadprivates  # noqa: F401
 from omp4py.runtime.tasks.typing import tp_cast, tp_typeof  # noqa: F401

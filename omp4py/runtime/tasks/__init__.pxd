@@ -1,4 +1,4 @@
-from omp4py.runtime.tasks.scheduler cimport spawn
+from omp4py.runtime.tasks.scheduler cimport spawn, taskwait, taskyield
 from omp4py.runtime.tasks.mastersync cimport (
     barrier,
     critical_lock,

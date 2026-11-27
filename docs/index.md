@@ -172,6 +172,7 @@ tutorials/numpy
 contributor/index
 contributor/architecture
 contributor/runtime
+contributor/tasking
 contributor/loaders
 contributor/adding_directive
 contributor/extensions/index

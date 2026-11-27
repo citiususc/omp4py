@@ -15,6 +15,7 @@ cdef class Device:
 cdef class Global:
     cdef bint cancel
     cdef pyint max_task_priority
+    cdef bint tlbc_master
 
     cdef Global copy(self)
 

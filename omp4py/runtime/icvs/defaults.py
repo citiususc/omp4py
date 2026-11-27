@@ -224,6 +224,16 @@ def set_max_task_priority(verbose: bool) -> None:
         display_var("OMP_MAX_TASK_PRIORITY", str(icvs.defaults.global_vars.max_task_priority))
 
 
+def set_tlbc_master(verbose: bool) -> None:
+    if result := parse("OMP4PY_TLBC_MASTER", r"^(true|false)$"):
+        icvs.defaults.global_vars.tlbc_master = result[0] == "true"
+    else:
+        icvs.defaults.global_vars.tlbc_master = True
+
+    if verbose:
+        display_var("OMP4PY_TLBC_MASTER", str(icvs.defaults.global_vars.tlbc_master))
+
+
 def set_env() -> None:
     verbose: int = 0
     if result := parse("OMP_DISPLAY_ENV", r"^(true|false|verbose)$"):
@@ -250,6 +260,7 @@ def set_env() -> None:
     set_cancellation(verbose > 1)
     set_default_device(verbose > 1)
     set_max_task_priority(verbose > 1)
+    set_tlbc_master(verbose > 1)
 
     if verbose:
         display("OPENMP DISPLAY ENVIRONMENT END")

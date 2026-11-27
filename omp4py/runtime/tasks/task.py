@@ -75,6 +75,11 @@ class Task:
 
     Attributes:
         _return_to (Task | None): Previous task to restore after execution.
+        depth (pyint): Number of tasks of OpenMP that contain this one (0 for the first task of a thread). The tasks of a
+            worksharing construct have the depth of the task that contains them. A task that waits uses it to know whether
+            another task can descend from it (see `ExplicitTask.descends_from`).
+        children_base (pyint): Mark of the queue of the thread when the first child was created: the tasks that the thread
+            queues from then on, while this task runs in it, are descendants of this task (see `Team.pop_above`).
         group (TaskGroup | None): Innermost `taskgroup` region that the task is executing, if any. The tasks that it
             creates belong to it.
         children (AtomicInt | None): Number of tasks created by this task that have not finished. It is created when
@@ -92,6 +97,8 @@ class Task:
     _return_to: Task | None
     group: TaskGroup | None
     children: AtomicInt | None
+    children_base: pyint
+    depth: pyint
     is_final: bool
     thread_num: pyint
     shared: SharedContext
@@ -115,7 +122,15 @@ class Task:
         """
         self._return_to = None
         self.group = None if parent is None else parent.group
-        self.children = parent.child_counter() if parent is not None and env is parent.env else None
+        self.children = None
+        self.children_base = 0
+        self.depth = 0
+        if parent is not None:
+            self.depth = parent.depth + 1
+            if env is parent.env:  # the same task of OpenMP: they count their children together
+                self.children = parent.child_counter()
+                self.children_base = parent.children_base
+                self.depth = parent.depth
         self.is_final = False if parent is None else parent.is_final
         self.thread_num = 0
         self.shared = shared
@@ -135,6 +150,8 @@ class Task:
         if children is None:
             children = AtomicInt.new(0)
             self.children = children
+            if self.team is not None:  # until now the thread has not queued anything for this task
+                self.children_base = self.team.tail(self.thread_num)
         return children
 
 

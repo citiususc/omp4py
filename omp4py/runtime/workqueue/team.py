@@ -76,6 +76,47 @@ def _q_pop(team: Team, i: pyint) -> object:
     return team.queues[i].pop()
 
 
+def _q_pop_above(team: Team, i: pyint, base: pyint) -> object:
+    """Pop from the queue of a thread, if the task is above a mark. The compiled version is in the `.pxd`.
+
+    Args:
+        team (Team): The team.
+        i (pyint): Number of the thread.
+        base (pyint): Lowest index of the tasks that can be taken.
+
+    Returns:
+        object: The task or `None`.
+    """
+    return team.queues[i].pop_above(base)
+
+
+def _q_tail(team: Team, i: pyint) -> pyint:
+    """Give the index of the next task of the queue of a thread. The compiled version is in the `.pxd`.
+
+    Args:
+        team (Team): The team.
+        i (pyint): Number of the thread.
+
+    Returns:
+        pyint: The index.
+    """
+    return team.queues[i].tail()
+
+
+def _q_steal_if(team: Team, i: pyint, ancestor: object) -> object:
+    """Steal from the queue of a thread, if the task descends from another. The compiled version is in the `.pxd`.
+
+    Args:
+        team (Team): The team.
+        i (pyint): Number of the thread.
+        ancestor (object): The task that has to contain the one that is taken.
+
+    Returns:
+        object: The task or `None`.
+    """
+    return team.queues[i].steal_if(ancestor)
+
+
 def _q_steal(team: Team, i: pyint) -> object:
     """Steal from the queue of a thread. The compiled version is in the `.pxd`.
 
@@ -268,6 +309,32 @@ class Team:
         """
         return _q_pop(self, tid)
 
+    def pop_above(self, tid: pyint, base: pyint) -> object:
+        """Take the newest task of the queue of a thread, if it was queued after the mark.
+
+        The tasks that a thread queues while a task is running in it are the descendants of that task, so a task that
+        waits can take only those, which is what the standard allows it to start (see `Task.children_base`).
+
+        Args:
+            tid (pyint): Number of the thread.
+            base (pyint): The mark, as `tail` gave it.
+
+        Returns:
+            object: The task, or `None` if there is none above the mark.
+        """
+        return _q_pop_above(self, tid, base)
+
+    def tail(self, tid: pyint) -> pyint:
+        """Give the mark of the queue of a thread: the index that the next task that it queues will have.
+
+        Args:
+            tid (pyint): Number of the thread.
+
+        Returns:
+            pyint: The mark.
+        """
+        return _q_tail(self, tid)
+
     def steal(self, tid: pyint, epoch: Epoch, finished: bool) -> object:
         """Take the oldest task of the queue of another thread.
 
@@ -295,6 +362,38 @@ class Team:
                     return task
                 if finished:
                     epoch.unfinished.sub(1)
+            v += 1
+            if v == n:
+                v = 0
+            if v == tid:
+                v += 1
+                if v == n:
+                    v = 0
+        return None
+
+    def steal_descendant(self, tid: pyint, ancestor: object) -> object:
+        """Take the oldest task of the queue of another thread, if it descends from a task.
+
+        It is what a thread that waits in a `taskwait` does: it can only start descendants of the task that waits (the
+        task that it starts is on top of the one that waits, see `tasks/scheduler`). It looks at the other threads from
+        a random one on, and it goes to the next one if a queue is empty, busy or has another oldest task.
+
+        Args:
+            tid (pyint): Number of the thread that steals.
+            ancestor (object): The task that waits. The tasks have to answer `descends_from(ancestor)`.
+
+        Returns:
+            object: The task, or `None` if there is nothing to steal.
+        """
+        n: pyint = self.parties
+        v: pyint = self.rng.victim(tid, n)
+        j: pyint
+        task: object
+        for j in range(n - 1):
+            if _q_stealable(self, v) > 0:
+                task = _q_steal_if(self, v, ancestor)
+                if task is not None:
+                    return task
             v += 1
             if v == n:
                 v = 0
@@ -411,12 +510,8 @@ class Team:
         Returns:
             pyint: The number to give next time.
         """
-        spin: pyint = _SPIN_ACTIVE if active else _SPIN_PASSIVE
-        spins += 1
-        if spins <= spin:
-            return spins
-        if spins <= spin + (_YIELD_ACTIVE if active else _YIELD_PASSIVE):
-            cpu_yield()
+        spins = self._pause(spins, active)
+        if spins >= 0:
             return spins
         event: Event = self.sleepers.prepare(tid)
         # Look again after `prepare`: whoever queues a task, ends the barrier or ends the last child of the thread
@@ -429,9 +524,55 @@ class Team:
         ):
             if self.sleepers.cancel(tid):  # a wake-up was used for a thread that does not sleep: pass it on
                 self.sleepers.wake_one(tid)
-            return spin
+            return _SPIN_ACTIVE if active else _SPIN_PASSIVE
         self.sleepers.wait(event)
         return 0
+
+    def wait_children(self, tid: pyint, children: AtomicInt, spins: pyint, active: bool) -> pyint:
+        """Wait a bit because a task that waits for its children has nothing to execute: spin, yield, then sleep.
+
+        The last child that ends wakes the thread up (see `wake`).
+
+        Args:
+            tid (pyint): Number of the thread.
+            children (AtomicInt): Unfinished children of the task that waits.
+            spins (pyint): Number of times that the thread has looked for tasks in a row.
+            active (bool): Value of the wait policy: `True` spins for longer before it sleeps.
+
+        Returns:
+            pyint: The number to give next time.
+        """
+        spins = self._pause(spins, active)
+        if spins >= 0:
+            return spins
+        event: Event = self.sleepers.prepare(tid)
+        # Either the last child ended before the thread published its event, or other threads have tasks that can
+        # be stolen and one may be a descendant of the task that waits: it does not sleep, it keeps looking
+        if children.get() == 0 or self._has_work(tid):
+            if self.sleepers.cancel(tid):
+                self.sleepers.wake_one(tid)
+            return _SPIN_ACTIVE if active else _SPIN_PASSIVE
+        self.sleepers.wait(event)
+        return 0
+
+    def _pause(self, spins: pyint, active: bool) -> pyint:
+        """Spin, and then yield the CPU, as long as the wait policy says.
+
+        Args:
+            spins (pyint): Number of times that the thread has looked for tasks in a row.
+            active (bool): Value of the wait policy: `True` spins for longer before it sleeps.
+
+        Returns:
+            pyint: The number to give next time, or -1 if the thread has to sleep.
+        """
+        spin: pyint = _SPIN_ACTIVE if active else _SPIN_PASSIVE
+        spins += 1
+        if spins <= spin:
+            return spins
+        if spins <= spin + (_YIELD_ACTIVE if active else _YIELD_PASSIVE):
+            cpu_yield()
+            return spins
+        return -1
 
     def release(self) -> None:
         """End the barrier that the team is at: the threads that wait leave it and the next barrier can start."""

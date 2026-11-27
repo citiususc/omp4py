@@ -50,6 +50,17 @@ class ExplicitTask(Task):
     parent: Task
     priority: pyint
 
+    def descends_from(self, ancestor: Task) -> bool:
+        """Tell whether this task is a descendant of another one, which the queues ask before they give it away.
+
+        Args:
+            ancestor (Task): The task that may contain it.
+
+        Returns:
+            bool: `True` if it was created, directly or not, by `ancestor`. See `_descends`.
+        """
+        return _descends(self, ancestor)
+
     @staticmethod
     def new(ctx: TaskContext, f: Callable[[], None], is_final: bool, priority: pyint) -> ExplicitTask:
         """Create the descriptor of a task, as the thread that encounters the construct.
@@ -81,6 +92,30 @@ class ExplicitTask(Task):
         if obj.group is not None:
             obj.group.count.add(1)
         return obj
+
+
+def _descends(task: ExplicitTask, ancestor: Task) -> bool:
+    """Tell whether a task is a descendant of another one.
+
+    It goes up by the creator of the task, only as many levels as the tasks are apart (`depth`). It does not go up
+    through the tasks of a worksharing construct or the first task of a thread, which have no link to their creator:
+    then the answer is `False`, even if the task could be a descendant. A wrong `False` only makes a thread wait.
+
+    Args:
+        task (ExplicitTask): The task.
+        ancestor (Task): The task that may contain it.
+
+    Returns:
+        bool: `True` if `task` was created, directly or not, by `ancestor` (the same task of OpenMP, not a task of a
+        worksharing construct that it contains).
+    """
+    p: Task = task
+    depth: pyint = ancestor.depth
+    while p.depth > depth:
+        if not isinstance(p, ExplicitTask):
+            return False
+        p = cython.cast(ExplicitTask, p).parent
+    return p.env is ancestor.env
 
 
 def execute(ctx: TaskContext, task: ExplicitTask) -> None:

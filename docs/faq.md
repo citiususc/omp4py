@@ -12,17 +12,19 @@ Not to use OMP4Py in pure mode, nor in hybrid mode if you install a wheel with t
 compiled runtime. You need a compiler, Cython and setuptools only for `compile=True` or to build
 the project from source.
 
-## Why do I get "'task' not implemented"?
+## Why do I get "task depends is not implemented yet"?
 
-The error is `SyntaxError: 'task' not implemented`.
+The error is `SyntaxError: task depends is not implemented yet`.
 
-Tasking is **under development**. It is part of the work to extend OMP4Py from OpenMP 3.0 to
-the full **OpenMP 4.5** specification. In 4.5 tasks can declare dependencies between them
-(`depend` clause), so it made no sense to ship a basic version of `task` first: the
-implementation is being built directly with dependencies in mind.
+`task`, `taskwait` and `taskyield` work, but the `depend` clause of `task` (dependences between tasks)
+does not. Order the tasks with `taskwait`, or create the second task from the first one.
 
-The parser already understands the construct, but this version has no transformation for it, so
-the preprocessor stops with this error. See the table in {doc}`/compatibility/coverage`.
+## Why do I get "'taskloop' not implemented"?
+
+The error is `SyntaxError: 'taskloop' not implemented`.
+
+`taskloop` and `taskgroup` are not available. Create the tasks with a loop of `task` constructs, and
+wait for them with `taskwait`. See the table in {doc}`/compatibility/coverage`.
 
 ## Why do I get "'target' not implemented"?
 
@@ -36,7 +38,7 @@ In short, OMP4Py supports OpenMP 4.5 as a target, and what is still **in develop
 complete it is:
 
 - `target` and the device constructs.
-- `task` with dependencies (`depend`) and the rest of the tasking constructs.
+- The tasking constructs `taskloop` and `taskgroup`, and `depend` in `task`.
 
 Everything else listed as supported in {doc}`/compatibility/coverage` works today.
 

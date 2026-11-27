@@ -19,6 +19,7 @@ import cython
 
 # BEGIN_CYTHON_IMPORTS
 from omp4py.runtime.lowlevel.atomic import AtomicInt
+from omp4py.runtime.lowlevel.cpu import cpu_yield
 from omp4py.runtime.tasks.context import omp_ctx
 from omp4py.runtime.tasks.explicit import ExplicitTask, execute
 from omp4py.runtime.workqueue.team import Epoch, Team
@@ -31,14 +32,14 @@ if typing.TYPE_CHECKING:
 # END_CYTHON_IMPORTS
 
 # BEGIN_CYTHON_IGNORE
-__all__ = ["barrier_wait", "spawn"]
+__all__ = ["barrier_wait", "spawn", "taskwait", "taskyield"]
 # END_CYTHON_IGNORE
 
 MAX_DEPTH = 100
 """Most tasks that a thread starts one inside the other when the queue is full."""
 
 
-def spawn(f: typing.Callable[[], None], undeferred: bool, is_final: bool, priority: pyint) -> None:
+def spawn(f: typing.Callable[[], None], undeferred: bool, is_final: bool, priority: pyint, untied: bool) -> None:  # noqa: ARG001, FBT001
     """Create a task and queue it, or execute it at once.
 
     The task is executed at once, by the thread that creates it, when the construct has `if(false)` (`undeferred`),
@@ -51,6 +52,9 @@ def spawn(f: typing.Callable[[], None], undeferred: bool, is_final: bool, priori
         undeferred (bool): `True` if the `if` clause of the construct is false.
         is_final (bool): Value of the `final` clause.
         priority (pyint): Value of the `priority` clause.
+        untied (bool): Value of the `untied` clause. It is ignored: every task is tied, which is what the standard
+            allows, because a task that has started always ends in the thread that started it. The parameter is here
+            so that the code that is generated for the construct keeps the clause.
     """
     ctx: TaskContext = omp_ctx()
     parent: Task = ctx.task
@@ -67,6 +71,62 @@ def spawn(f: typing.Callable[[], None], undeferred: bool, is_final: bool, priori
         else:
             team.grow(ctx.thread_num)
             team.push(ctx.thread_num, task)
+
+
+def taskwait() -> None:
+    """Wait for the tasks that the current task has created (not for their descendants), executing tasks meanwhile.
+
+    While the task waits, its thread can start only descendants of it, which is what the standard allows (a task that
+    starts in the thread is on top of the one that waits, and the waiting task cannot go on until it ends). The tasks
+    that the current task created and that nobody has started are in the queue of this thread, above the mark that
+    `Task.children_base` keeps, so those are the first ones that the thread takes. When there are none, it steals
+    from the other threads a task that descends from the current one, which helps the threads that run the children
+    that were taken. When there is nothing, it waits, and the last child that ends wakes this thread up.
+    """
+    ctx: TaskContext = omp_ctx()
+    task: Task = ctx.task
+    children: AtomicInt | None = task.children
+    team: Team | None = task.team
+    if children is None or team is None or children.get() == 0:
+        return
+    tid: pyint = ctx.thread_num
+    active: bool = ctx.icvs.device_vars.wait_policy_active
+    spins: pyint = 0
+    waiting: object
+    while children.get() != 0:
+        waiting = team.pop_above(tid, task.children_base)
+        if waiting is None:
+            waiting = team.steal_descendant(tid, task)
+        if waiting is None:
+            spins = team.wait_children(tid, children, spins, active)
+        else:
+            execute(ctx, cython.cast(ExplicitTask, waiting))
+            spins = 0
+
+
+def taskyield() -> None:
+    """Let the thread execute another task, if there is one that the current task allows, and come back.
+
+    It is one turn of the loop of `taskwait` that does not wait: a task cannot be suspended and go on in another
+    thread, so the task that is executed runs on top of the current one and ends before this function returns. For
+    that reason it can be only a descendant of the current task (see `taskwait`). A task that has not created any
+    task has no descendant, and the thread only yields the processor.
+    """
+    ctx: TaskContext = omp_ctx()
+    task: Task = ctx.task
+    team: Team | None = task.team
+    if team is None:
+        return
+    waiting: object = None
+    if task.children is not None:
+        tid: pyint = ctx.thread_num
+        waiting = team.pop_above(tid, task.children_base)
+        if waiting is None:
+            waiting = team.steal_descendant(tid, task)
+    if waiting is None:
+        cpu_yield()
+    else:
+        execute(ctx, cython.cast(ExplicitTask, waiting))
 
 
 def barrier_wait(ctx: TaskContext) -> None:

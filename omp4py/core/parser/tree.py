@@ -926,10 +926,10 @@ class Priority(Clause):
     """Represent an OpenMP priority clause.
 
     Attributes:
-        value (PyExpr): Expression specifying the task priority.
+        expr (PyExpr): Expression specifying the task priority.
     """
 
-    value: PyExpr
+    expr: PyExpr
 
 
 @dataclass

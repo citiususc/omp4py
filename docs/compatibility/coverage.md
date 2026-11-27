@@ -25,13 +25,13 @@ Legend: ✅ supported · ❌ not supported yet · ◐ partially supported (see t
 
 ### Tasking
 
-| Directive | Status |
-| --- | :-: |
-| `task` | ❌ |
-| `taskloop`, `taskloop simd` | ❌ |
-| `taskyield` | ❌ |
-| `taskwait` | ❌ |
-| `taskgroup` | ❌ |
+| Directive | Status | Note |
+| --- | :-: | --- |
+| `task` | ✅ | Without `depend` |
+| `taskwait` | ✅ | |
+| `taskyield` | ✅ | |
+| `taskloop`, `taskloop simd` | ❌ | |
+| `taskgroup` | ❌ | |
 
 ### Master and synchronisation
 
@@ -81,7 +81,9 @@ Legend: ✅ supported · ❌ not supported yet · ◐ partially supported (see t
 | `proc_bind` | ❌ | Accepted, but threads are not bound |
 | `hint` | ❌ | |
 | `linear`, `safelen`, `simdlen`, `aligned`, `uniform`, `inbranch`, `notinbranch` | ❌ | |
-| `depend`, `final`, `untied`, `mergeable`, `priority`, `grainsize`, `num_tasks`, `nogroup` | ❌ | |
+| `final` | ✅ | |
+| `untied`, `mergeable`, `priority` | ✅ | Hints for the scheduler |
+| `depend`, `grainsize`, `num_tasks`, `nogroup` | ❌ | |
 | `map`, `device`, `is_device_ptr`, `use_device_ptr`, `defaultmap`, `to`, `from`, `link` | ❌ | |
 | `num_teams`, `thread_limit`, `dist_schedule` | ❌ | |
 

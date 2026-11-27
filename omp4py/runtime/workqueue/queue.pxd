@@ -32,7 +32,13 @@ cdef class TaskQueue:
 
     cdef object pop(self)
 
+    cdef object pop_above(self, pyint base)
+
+    cdef pyint tail(self) noexcept
+
     cdef object steal(self)
+
+    cdef object steal_if(self, object ancestor)
 
     cdef pyint size(self) noexcept
 
@@ -65,3 +71,8 @@ cdef inline object _slot_take(TaskQueue queue, pyint i):
     PyList_SET_ITEM(queue._items, slot, None)
     Py_DECREF(task)  # the reference that the ring had
     return task
+
+
+cdef inline object _slot_peek(TaskQueue queue, pyint i):
+    # Fast version of queue._items[i & queue._mask]
+    return <object> PyList_GET_ITEM(queue._items, i & queue._mask)

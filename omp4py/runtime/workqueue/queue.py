@@ -56,6 +56,21 @@ def _slot_put(queue: TaskQueue, i: pyint, task: object) -> None:
     queue._items[i & queue._mask] = task  # noqa: SLF001
 
 
+def _slot_peek(queue: TaskQueue, i: pyint) -> object:
+    """Read the slot of an index and leave it as it is.
+
+    The compiled version is in the `.pxd`.
+
+    Args:
+        queue (TaskQueue): Queue to read from.
+        i (pyint): Index of the slot.
+
+    Returns:
+        object: The task that is in the slot.
+    """
+    return queue._items[i & queue._mask]  # noqa: SLF001
+
+
 def _slot_take(queue: TaskQueue, i: pyint) -> object:
     """Read the slot of an index and leave it empty.
 
@@ -188,6 +203,29 @@ class TaskQueue:
         self._lock.unlock()
         return task
 
+    def pop_above(self, base: pyint) -> object:
+        """Take the newest task from the tail, but only a task whose index is `base` or more. Only the owner calls it.
+
+        The indices only grow, so a task that the owner queued after it read `tail` has an index of `tail` or more.
+
+        Args:
+            base (pyint): Lowest index of the tasks that can be taken.
+
+        Returns:
+            object: The task, or `None` if the queue has no task at that index or above.
+        """
+        if self._tail <= base:
+            return None
+        return self.pop()
+
+    def tail(self) -> pyint:
+        """Give the index that the next task that is queued will have. Only the owner of the queue calls it.
+
+        Returns:
+            pyint: Index after the newest task. It grows with every push and never goes back.
+        """
+        return self._tail
+
     def steal(self) -> object:
         """Take the oldest task of the shared zone. Any thread calls it.
 
@@ -201,6 +239,41 @@ class TaskQueue:
         head: pyint = self._head.get()
         split: pyint = self._split
         if head == split:  # the owner has taken the last one
+            self._lock.unlock()
+            return None
+        task: object = _slot_take(self, head)
+        head += 1
+        self._head.set(head)
+        self._shared.set(split - head)
+        self._lock.unlock()
+        return task
+
+    def steal_if(self, ancestor: object) -> object:
+        """Take the oldest task of the shared zone, if it descends from a task. Any thread calls it.
+
+        The tasks have to answer `descends_from(ancestor)`. It does not wait, like `steal`: if the owner or another
+        thief is using the queue, it returns at once. It only looks at the oldest task.
+
+        Args:
+            ancestor (object): The task that has to contain the one that is taken.
+
+        Returns:
+            object: The task, or `None` if there is nothing to steal, the queue is busy or the oldest task does not
+            descend from `ancestor`.
+        """
+        if self._shared.get() == 0 or not self._lock.test():
+            return None
+        head: pyint = self._head.get()
+        split: pyint = self._split
+        if head == split:  # the owner has taken the last one
+            self._lock.unlock()
+            return None
+        try:
+            allowed: bool = _slot_peek(self, head).descends_from(ancestor)
+        except BaseException:
+            self._lock.unlock()
+            raise
+        if not allowed:
             self._lock.unlock()
             return None
         task: object = _slot_take(self, head)

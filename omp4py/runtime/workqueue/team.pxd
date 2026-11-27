@@ -52,7 +52,13 @@ cdef class Team:
 
     cdef object pop(self, pyint tid)
 
+    cdef object pop_above(self, pyint tid, pyint base)
+
+    cdef pyint tail(self, pyint tid) noexcept
+
     cdef object steal(self, pyint tid, Epoch epoch, bint finished)
+
+    cdef object steal_descendant(self, pyint tid, object ancestor)
 
     cdef void wake(self, pyint tid)
 
@@ -70,6 +76,10 @@ cdef class Team:
 
     cdef pyint idle(self, pyint tid, pyint number, Epoch epoch, pyint spins, bint active, bint finished, AtomicInt children)
 
+    cdef pyint wait_children(self, pyint tid, AtomicInt children, pyint spins, bint active)
+
+    cdef pyint _pause(self, pyint spins, bint active) noexcept
+
     cdef void release(self)
 
     cdef void _interrupt(self)
@@ -84,6 +94,18 @@ cdef inline bint _q_push(Team team, pyint i, object task) except -1:
 
 cdef inline object _q_pop(Team team, pyint i):
     return (<TaskQueue> PyList_GET_ITEM(team.queues, i)).pop()
+
+
+cdef inline object _q_pop_above(Team team, pyint i, pyint base):
+    return (<TaskQueue> PyList_GET_ITEM(team.queues, i)).pop_above(base)
+
+
+cdef inline pyint _q_tail(Team team, pyint i) noexcept:
+    return (<TaskQueue> PyList_GET_ITEM(team.queues, i)).tail()
+
+
+cdef inline object _q_steal_if(Team team, pyint i, object ancestor):
+    return (<TaskQueue> PyList_GET_ITEM(team.queues, i)).steal_if(ancestor)
 
 
 cdef inline object _q_steal(Team team, pyint i):
