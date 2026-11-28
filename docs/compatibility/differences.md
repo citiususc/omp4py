@@ -37,6 +37,13 @@ function) is adapted, or removed when it makes no sense in Python.
 - Shared Python objects are shared by reference: concurrent compound updates such as `d[k] += 1`
   are not atomic.
 
+## Tasks
+
+- **A variable that a task gets by default is not copied.** The standard makes `firstprivate` the variables that a
+  task reads and that are private where it is created. Here the task keeps the value that the name had (the same
+  object), instead of a copy of it: a list that the creator fills, a lock or any object that the tasks share stay
+  shared. Write `firstprivate(x)` to get a copy.
+
 ## Runtime routines
 
 - **Locks are objects.** C passes the address of the lock variable (`omp_init_lock(&lock)`). In

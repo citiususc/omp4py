@@ -9,12 +9,13 @@ runtime that is used: every test must pass with the pure Python runtime (`pytest
 | `worksharing/` | The worksharing constructs: the loop (iterations, `schedule`, `collapse`, `ordered` and the clauses of `for`), `sections` and `single` |
 | `parallel/` | The `parallel` region, data-sharing clauses and `default`, `threadprivate` and `copyin`, `reduction` and `declare reduction` |
 | `sync/` | `critical`, `barrier`, and `master` and `masked` |
+| `tasking/` | `task`, `taskwait` and `taskyield`: when the tasks run, their clauses, data sharing, the results that `taskwait` promises, and the tied task scheduling constraint |
 | `runtime/` | The library routines (ICVs, nesting levels, schedule) and the environment variables |
 | `combined/` | Combined directives (`parallel for`, `parallel sections`, `masked parallel`...) and the ones that do not exist |
 | `parser/` | The strings of the directives (every way of writing them, and where the errors point), the Python code of the clauses, the grammar and the error messages |
 
 Every file starts with a docstring that says which part of the standard it covers. Features that are not
-implemented (tasks, `atomic`, `target`...) have no tests yet: add them with the implementation.
+implemented (`taskloop`, `taskgroup`, `depend`, `atomic`, `target`...) have no tests yet: add them with the implementation.
 
 ## How a test is written
 `helpers.omp_function` creates a function from text, so a directive can be written once and run with many

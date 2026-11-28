@@ -247,7 +247,13 @@ The clauses change how the task is created:
   **included**, which means that they are executed at once by the thread that creates them, with no
   queue. `omp_in_final()` tells whether the code runs in a final task ({doc}`runtime_api`).
 - `untied`, `mergeable`, `priority(n)`: hints for the scheduler. 
-- `shared`, `private`, `firstprivate`, `default`: data sharing ({doc}`clauses`).
+- `shared`, `private`, `firstprivate`, `default`: data sharing ({doc}`clauses`). A `firstprivate` variable is
+  copied when the task is **created**, so the task keeps the value that it had even if the creator changes it
+  afterwards. A variable that is local to the function that creates the task (the variable of a `for` loop, a
+  variable that the region declares, a parameter) and that the task only reads is `firstprivate` without writing
+  it, so the task has the value that the name had when the task was created, and a later assignment of the
+  creator does not change it. The variables of the function that contains the `parallel` region are shared, as
+  well as the ones that the task assigns ({doc}`/compatibility/differences`).
 - `depend` (dependences between tasks) is not available: it raises `SyntaxError`.
 
 The block of a task is a structured block: no `return`, `yield` or `break`/`continue` out of it.
@@ -363,4 +369,35 @@ the combiner.
 - Declaring the same name and type twice is an error: `redeclaration of 'merge' ...`.
 - If you omit the initializer, each private copy starts as a **new, empty instance of the same type**
   as the variable (`type(x)()`: an empty list for a list, `0` for an int).
+
+### Your own copy of a variable
+
+`declare reduction` also defines how a variable is **copied** when a clause needs a copy (`firstprivate`). The
+copy is a reduction with the reserved name `__new__`. By default it is an assignment for the immutable types
+(`int`, `float`, `complex`, `str`, `bytes`) and a **shallow copy** for the rest, so a list of lists shares its
+inner lists with the original. To change it for a type, declare `__new__` for that type:
+
+```python
+omp("declare reduction(__new__ : list : omp_out = copy.deepcopy(omp_in))")
+#                      name     type   statement that makes the copy
+```
+
+The statement is the **combiner** of the declaration, with the names of the combiner: `omp_out` is the copy and
+`omp_in` is the original. There is no initializer, because the copy is made from the original. The directive is
+written and scoped as any other `declare reduction` (see the rules above):
+
+```{literalinclude} ../examples/directives/declare_reduction_copy.py
+:language: python
+```
+
+```text
+([[0]], [[0, 1]])
+```
+
+- The declaration applies to the variables that are **annotated** with the type (`typed: list`). A variable
+  without annotation uses the default copy, as `untyped` does above.
+- It is used by every clause that copies a variable: `firstprivate` in `parallel`, `for`, `single`, `sections` and
+  `task`.
+- `omp_out = omp_in` makes `firstprivate` **share** the object instead of copying it, which is what a task needs
+  when it has to write in a list of its creator.
 

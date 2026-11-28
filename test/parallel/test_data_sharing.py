@@ -5,6 +5,8 @@ firstprivate one is a private variable that starts with the value that the origi
 exist after the region. `default` gives the attribute to the variables that no clause names.
 """
 
+import textwrap
+
 import pytest
 
 from test.helpers import omp_function
@@ -116,6 +118,94 @@ def test_firstprivate_changes_do_not_reach_the_original_or_the_other_threads():
     out = []
     assert f(out) == 10
     assert out == [True] * 4
+
+
+# ---- how a firstprivate variable is copied -----------------------------------------------------------------------
+# The copy is the `__new__` of the type: an assignment for the immutable types and a shallow copy for the rest.
+# `declare reduction(__new__ : type : ...)` replaces it for the variables that are annotated with that type.
+
+NESTED = """
+import copy
+
+
+def f():
+    $declare
+    x: list = [[0]]
+    with omp("$construct firstprivate(x)"):
+        x[0].append(1)                      # changes the inner list, which a shallow copy shares
+    return x
+"""
+
+
+@pytest.mark.parametrize("construct", ["parallel num_threads(1)", "single"])
+def test_a_shallow_copy_shares_the_inner_objects(construct):
+    f = omp_function(NESTED, declare="pass", construct=construct)
+    assert f() == [[0, 1]]
+
+
+@pytest.mark.parametrize("construct", ["parallel num_threads(1)", "single"])
+def test_declare_reduction_gives_a_deep_copy(construct):
+    """The user defines the copy of the type: here a deep copy, so the original does not change."""
+    f = omp_function(
+        NESTED,
+        declare='omp("declare reduction(__new__ : list : omp_out = copy.deepcopy(omp_in))")',
+        construct=construct,
+    )
+    assert f() == [[0]]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        """
+        with omp("for firstprivate(x)"):
+            for _ in range(1):
+                x[0].append(1)
+        """,
+        """
+        with omp("sections firstprivate(x)"):
+            with omp("section"):
+                x[0].append(1)
+        """,
+    ],
+    ids=["for", "sections"],
+)
+def test_declare_reduction_copy_is_used_by_the_worksharing_constructs(body):
+    source = """
+        import copy
+
+
+        def f():
+            omp("declare reduction(__new__ : list : omp_out = copy.deepcopy(omp_in))")
+            x: list = [[0]]
+            with omp("parallel num_threads(1)"):
+$body
+            return x
+        """
+    indented = textwrap.indent(textwrap.dedent(body).strip(), " " * 16)
+    f = omp_function(source.replace("$body", indented))
+    assert f() == [[0]]
+
+
+def test_declare_reduction_copy_is_used_by_every_thread():
+    f = omp_function(
+        """
+        import copy
+
+
+        def f(out):
+            omp("declare reduction(__new__ : list : omp_out = copy.deepcopy(omp_in))")
+            x: list = [[0]]
+            with omp("parallel firstprivate(x) num_threads(4)"):
+                x[0].append(omp_get_thread_num())
+                with omp("critical"):
+                    out.append(x[0])
+            return x
+        """,
+    )
+    out = []
+    assert f(out) == [[0]]
+    assert sorted(out) == [[0, 0], [0, 1], [0, 2], [0, 3]]
 
 
 # ---- default -----------------------------------------------------------------------------------------------------
