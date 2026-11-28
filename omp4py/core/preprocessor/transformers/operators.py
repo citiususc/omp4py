@@ -87,14 +87,9 @@ def new_reduction(ctx: Context | None, name: str, ann: ast.expr, comb: ast.stmt,
     """
     reductions = _get_reductions(ctx)
 
-    match ann:
-        case ast.Name(id="object"):
-            key = name
-        case _:
-            ann_name: str = ast.unparse(ann)
-            key = name + "-" + ann_name
-            if init is None and "__new__-" + ann_name in _default_reductions:
-                init = _default_reductions["__new__-" + ann_name][0]
+    key: str = _reduction_key(name, ann)
+    if init is None and (new_key := _reduction_key("__new__", ann)) in _default_reductions:
+        init = _default_reductions[new_key][0]
 
     if init is None:
         init = _default_reductions["__new__"][0]
@@ -123,15 +118,32 @@ def get_reduction(ctx: Context, name: str, ann: ast.expr | None = None) -> tuple
     """
     reductions = _get_reductions(ctx)
 
-    match ann:
-        case ast.Name(id="object") | None:
-            key = name
-        case _:
-            key = name + "-" + ast.unparse(ann)
-
+    key: str = _reduction_key(name, ann)
     if key in reductions:
         return reductions[key]
     return reductions.get(name, None)
+
+
+def _reduction_key(name: str, ann: ast.expr | None) -> str:
+    """Build the key of a reduction in the table.
+
+    The type is written as the annotation reads once it is unparsed (`int`, `list[int]`), so a string annotation
+    (`"int"`) and a name (`int`) give the same key. No type, or `object`, gives the key of the generic reduction.
+
+    Args:
+        name (str): Reduction name.
+        ann (ast.expr | None): Type annotation.
+
+    Returns:
+        str: Key of the reduction.
+    """
+    match ann:
+        case None | ast.Name(id="object"):
+            return name
+        case ast.Constant(value=str() as type_name):
+            return name + "-" + type_name
+        case _:
+            return name + "-" + ast.unparse(ann)
 
 
 class _ReductionVars(typing.TypedDict, total=False):
@@ -252,7 +264,7 @@ for type_ in _inmutables:
     new_reduction(
         None,
         "__new__",
-        ast.Constant(type_),
-        ast.Assign([ast.Name("omp_priv", ast.Store())], ast.Name("omp_orig")),
+        ast.Name(type_),
         ast.Assign([ast.Name("omp_out", ast.Store())], ast.Name("omp_in")),
+        ast.Assign([ast.Name("omp_priv", ast.Store())], ast.Name("omp_orig")),
     )

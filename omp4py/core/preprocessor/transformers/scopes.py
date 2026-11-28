@@ -91,6 +91,7 @@ def create_scope(  # ruff: ignore[complex-structure, too-many-arguments, too-man
     first_private_ds: list[FirstPrivate] | None = None,
     reduction_ds: list[Reduction] | None = None,
     new_python_scope: ast.FunctionDef | None = None,
+    creation_inits: list[ast.stmt] | None = None,
 ) -> SymbolTable:
     """Create a new variable scope for a construct.
 
@@ -119,6 +120,11 @@ def create_scope(  # ruff: ignore[complex-structure, too-many-arguments, too-man
         reduction_ds (list[Reduction] | None): Reduction clauses.
         new_python_scope (ast.FunctionDef | None): Function scope must create
           a new python scope.
+        creation_inits (list[ast.stmt] | None): Only for constructs whose body runs later than the code that
+          creates it (tasks). The copies of the `firstprivate` variables are added to this list, so the caller
+          executes them when the construct is created, and the body only gets a local alias of each copy. The
+          variables are renamed twice: the first name is the copy that the creator holds, the second one is the
+          alias that the body uses (a local variable, which is faster than a variable of the enclosing function).
 
     Returns:
         SymbolTable: Symbol table associated with the transformed scope.
@@ -134,6 +140,7 @@ def create_scope(  # ruff: ignore[complex-structure, too-many-arguments, too-man
     used_vars = check_scopes(ctx, *(shared_ds or []), *private_ds, *first_private_ds, *reduction_ds)
     default_span = ctr.span
     required = False
+    captured: set[str] = set()  # implicit firstprivate: the reference is taken when the task is created, not copied
     shared = scope_names(*shared_ds)
     private = scope_names(*private_ds)
     first_private = scope_names(*first_private_ds)
@@ -144,9 +151,9 @@ def create_scope(  # ruff: ignore[complex-structure, too-many-arguments, too-man
         for var in scope.str_targets:
             reduction_op[var] = scope.op
 
+    explicit = {*shared, *private, *first_private, *reduction}
     if default is not None:
         default_span = default.data.span
-        explicit = {*shared, *private, *first_private, *reduction}
         match default.data.choice:
             case default.data.Choice.PRIVATE:
                 private.extend(x for x in ctx.symtable.identifiers() if x not in explicit)
@@ -154,6 +161,14 @@ def create_scope(  # ruff: ignore[complex-structure, too-many-arguments, too-man
                 first_private.extend(x for x in ctx.symtable.identifiers() if x not in explicit)
             case default.data.Choice.NONE:
                 required = True
+    elif creation_inits is not None:
+        # A task without `default`: the variables that it only reads and that are local to the function that
+        # contains it (or private in a construct) are firstprivate. The rest are shared.
+        local = ctx.symtable.function_locals()
+        used = ctx.symtable.check_namespace(ast.Module(list(body), [])).symbols()
+        implicit = {s.real_name for s in used if s.real_name in local and not s.assigned}
+        captured = implicit - explicit
+        first_private.extend(sorted(captured))
 
     set_private = {*private, *first_private, *reduction}
     scope_ast = scope_if(body, sorted(set_private))
@@ -166,6 +181,10 @@ def create_scope(  # ruff: ignore[complex-structure, too-many-arguments, too-man
             if name not in used and name in defined:
                 msg = f"'{name}' not specified in enclosing '{ctr.name.string.lower()}'"
                 raise syntax_error_ctx(msg, ctr.span, ctx)
+
+    created_symbols: SymbolTable = f_symbols  # the copies of the creator; the body uses aliases of them
+    if creation_inits is not None and first_private:
+        f_symbols = created_symbols.rename(set(first_private), scope_ast)
 
     f_inits: list[ast.stmt] = []
     if new_python_scope:
@@ -205,10 +224,20 @@ def create_scope(  # ruff: ignore[complex-structure, too-many-arguments, too-man
 
             if name in first_private:
                 stmt = get_reduction(ctx, "__new__", ann)
+                if name in captured:  # the reference, not a copy
+                    stmt = (stmt[0], ast.Assign([ast.Name("omp_out", ast.Store())], ast.Name("omp_in")))
                 if stmt is None:  # never for __new__
                     continue
                 span = used_vars[s.real_name].span if s.real_name in used_vars else default_span
-                f_inits.append(resolve_names(span, stmt[1], omp_out=s.scope_name, omp_in=s.old_name))
+                if creation_inits is None:
+                    f_inits.append(resolve_names(span, stmt[1], omp_out=s.scope_name, omp_in=s.old_name))
+                else:  # the copy is made by the creator, and the body only gets an alias of it
+                    c = created_symbols[name]
+                    creation_inits += [
+                        dec_annotation(ctx, c),
+                        resolve_names(span, stmt[1], omp_out=c.scope_name, omp_in=c.old_name),
+                    ]
+                    f_inits.append(span.to_ast(ast.Assign([ast.Name(s.scope_name, ast.Store())], ast.Name(s.old_name))))
             elif name in reduction_op:
                 if s.private:
                     msg = f"variable '{s.real_name}' is private in outer context"

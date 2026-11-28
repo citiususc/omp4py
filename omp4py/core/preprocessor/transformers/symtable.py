@@ -376,6 +376,27 @@ class SymbolTableVisitor(ast.NodeVisitor):
             node.name = s.scope_name
         s.assigned = True
 
+    def visit_For(self, node: ast.For | ast.AsyncFor) -> None:
+        """Process a `for` loop.
+
+        Registers the variables of the target as assigned. The target itself is visited later as any other name,
+        which applies renaming if required.
+
+        Args:
+            node (ast.For): For loop node.
+        """
+        for target in ast.walk(node.target):
+            if isinstance(target, ast.Name):
+                self.update_symbol(target.id).assigned = True
+
+    def visit_AsyncFor(self, node: ast.AsyncFor) -> None:
+        """Process an `async for` loop.
+
+        Args:
+            node (ast.AsyncFor): Async for loop node.
+        """
+        self.visit_For(node)
+
     def visit_Import(self, node: ast.Import) -> None:
         """Process an import statement.
 
@@ -514,10 +535,12 @@ class SymbolTable:
     lexical scoping rules.
 
     Attributes:
+        function (bool): Whether the scope is the body of a function.
         _parent (SymbolTable | None): Parent scope.
         _visitor (SymbolTableVisitor): Underlying AST visitor.
     """
 
+    function: bool
     _parent: SymbolTable | None
     _visitor: SymbolTableVisitor
 
@@ -536,6 +559,31 @@ class SymbolTable:
         """
         self._visitor = SymbolTableVisitor(global_vars)
         self._parent = None
+        self.function = False
+
+    def function_locals(self) -> set[str]:
+        """Return the names that are local to the function that contains this scope.
+
+        They are the names that are assigned or private in the scopes from this one up to the nearest function (the
+        function itself included), and are not assigned in the scopes outside that function. For a construct in a
+        parallel region that function is the one generated for the region.
+
+        Returns:
+            set[str]: Names of the variables.
+        """
+        local: set[str] = set()
+        private: set[str] = set()
+        table: SymbolTable | None = self
+        while table is not None:
+            local.update(s.real_name for s in table.symbols() if s.assigned)
+            private.update(s.real_name for s in table.symbols() if s.private)
+            if table.function:
+                break
+            table = table.parent()
+
+        while table is not None and (table := table.parent()) is not None:
+            local.difference_update(s.real_name for s in table.symbols() if s.assigned)
+        return local | private
 
     def parent(self) -> SymbolTable | None:
         """Return the parent scope of this symbol table.

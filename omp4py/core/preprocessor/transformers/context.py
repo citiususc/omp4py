@@ -95,6 +95,7 @@ class Scope:
             Scope: Newly created child scope.
         """
         table = self.symtable.new_child() if privates is None else self.symtable.rename(set(privates))
+        table.function = isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
         if privates:
             for v in privates:
                 if s := table.get(v):
