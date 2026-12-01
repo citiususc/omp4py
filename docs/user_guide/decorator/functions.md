@@ -8,11 +8,15 @@ directives.
 ```
 
 ```text
-45 45 45
+45 45
 ```
 
-The three forms are equivalent: `@omp` on a function, `@omp` on a class (all its methods are
-processed), and a plain call `omp(function)` on an object that already exists.
+`@omp` decorates a function, or a class (all its methods are processed). It is a decorator: it is written above the
+`def` or the `class`, not called on an object that already exists.
+
+It decorates the functions and classes of the top level of a module. A function that is inside another one is processed
+with it, so decorate the outer function; a method is processed with its class, so decorate the class. A decorator
+in either of them is an error.
 
 ## What happens, step by step
 
@@ -22,7 +26,7 @@ sequenceDiagram
     participant D as omp (decorator)
     participant C as Cache
     participant R as Runtime
-    Py->>D: def f(...) is evaluated: omp(f)
+    Py->>D: the definition of f is evaluated: the decorator receives f
     D->>D: read the source of f
     D->>C: transformed code for this source already cached?
     alt not cached (or ignore_cache)
@@ -60,7 +64,9 @@ compiles **only this function** into a native extension (also cached). See
 - **Source code must be available.** Functions defined with `exec()`, in the interactive
   prompt or from a string cannot be processed (`OSError: could not get source code`).
 - **Named definitions only.** Lambdas are rejected.
-- **Innermost decorator.** If you stack decorators, `@omp` goes closest to `def`.
+- **Innermost decorator.** If you stack decorators, `@omp` goes closest to `def`; if the closest one is another, or its
+  name is not the `alias` of the decorator, OMP4Py reports it. The decorators above `@omp` are applied once, to the
+  result. `@omp` cannot decorate a function or class that is nested in another one.
 - **Directives that live outside functions in C** (for example `threadprivate`, see
   {doc}`/user_guide/directives`) must be written *inside* a decorated function when you use the
   decorator form. In {doc}`package mode <packages>` you can write them at module level.

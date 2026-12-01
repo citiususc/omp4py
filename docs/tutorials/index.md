@@ -23,9 +23,9 @@ runtime on a free-threaded Python 3.14, and 3.15.
   - Combining OMP4Py with libraries that release the GIL
 ```
 
-Also in the repository, `examples/omp4py_examples` contains larger benchmark programs
-(FFT, Jacobi, LU decomposition, molecular dynamics, graph clustering, ...). They are
-described in {doc}`/benchmarks`.
+Also in the repository, the folder `benchmarks/` has a suite of larger programs
+(FFT, Jacobi, LU decomposition, molecular dynamics, graph clustering, ...) that can be run
+with OMP4Py and with PyOMP. They are described in {doc}`/benchmarks`.
 
 ```{admonition} About scalability
 :class: important

@@ -1,28 +1,12 @@
-# File Preprocessing and Distributing Libraries
+# File Preprocessing at Build Time
+
+`omp(py="file.py")` is a **build-time** tool: it processes one file **before the package is created**, not while a
+program runs. It is meant for the `setup.py` of a library, or any equivalent build script (a hook of your build
+backend, a `Makefile`, a CI step), in the same way that `setuptools` projects call `cythonize(...)` to process their
+`.pyx` files before building the distribution.
 
 ```python
-from omp4py import omp
-
-generated = omp(py="mypkg/kernels.py", compile=False)
-print(generated)        # path of the processed file, inside the __omp__ folder
-```
-
-`omp(py="file.py")` processes **one file ahead of time**. The result is written inside an
-`__omp__` folder next to the file and the call returns its path. It accepts the same arguments
-as the other forms ({doc}`index`).
-
-It exists mainly for **library authors**, and it is meant to be called from your **`setup.py`**,
-at build time, in the same way that `setuptools` projects call `cythonize(...)` to process their
-`.pyx` files before building the package.
-
-## Use it in `setup.py`
-
-`cythonize` turns your sources into something that is shipped with the distribution. `omp(py=...)`
-plays the same role for files that contain OMP4Py directives: you call it once per module while
-the package is being built, and what it generates goes into the distribution.
-
-```python
-# setup.py
+# setup.py (or any script that runs before the package is built)
 from pathlib import Path
 
 from omp4py import omp
@@ -33,53 +17,44 @@ for module in Path("mypkg").glob("*.py"):
         omp(py=str(module))
 ```
 
-Compare with the usual Cython setup:
+The result of each call is written inside an `__omp__` folder next to the file, and the call returns its path:
+
+```text
+mypkg/
+├── __init__.py
+├── kernels.py              <- your source, untouched
+└── __omp__/
+    └── kernels.py          <- the transformed source that omp(py="mypkg/kernels.py") wrote
+```
+
+It accepts the same arguments as the other forms ({doc}`index`): the same call decides how the library is processed
+(`omp(py=..., device=..., modifiers=..., compile=...)`).
+
+```{important}
+A program that only **runs** your code does not call `omp(py=...)`. To process the modules when they are imported use
+{doc}`package mode <packages>`; to process single functions use the {doc}`decorator <functions>`.
+```
+
+## Compare it with `cythonize`
 
 | Cython | OMP4Py |
 | --- | --- |
 | `ext_modules=cythonize("mypkg/*.pyx")` in `setup.py` | `omp(py="mypkg/module.py")` in `setup.py` |
 | Generates C/extension files before the build | Generates the transformed modules in `__omp__` before the build |
 
-The arguments of {doc}`index` are accepted, so the same call decides how the library is processed
-(`omp(py=..., device=..., modifiers=...)`).
+## What the generated file is
 
-## Why it matters for libraries
-
-When your users run your library, the first import of a package in {doc}`package mode
-<packages>` has to read the sources, parse the directives and transform them (and compile them,
-with `compile=True`). You can do all that work once, before publishing, and ship the result:
-
-```{mermaid}
-flowchart LR
-    subgraph dev["You (library author)"]
-        S["mypkg/*.py<br/>with omp(...) directives"] --> P["omp(pkg=...) + import<br/>or omp(py=...)"]
-        P --> O["mypkg/__omp__/<br/>transformed source, bytecode,<br/>(compiled extensions)"]
-    end
-    O --> W["wheel / sdist"]
-    subgraph user["Your user"]
-        W --> I["import mypkg"]
-        I --> L["the package loader finds<br/>the __omp__ results first"]
-    end
-```
-
-- The package loader works with the `__omp__` folder: it reuses the processed module (and, with
-  `compile=True`, its compiled extension) **when they are up to date**, instead of
-  transforming or compiling again.
-- Shipping compiled extensions means your users can run the compiled version without having to
-  build anything.
-- Shipping the transformed sources and bytecode saves them the preprocessing step on first import.
-- The original sources stay untouched, so a user can always reprocess the library with other
-  options (`ignore_cache=True`).
-
-```{note}
-Whether a cached module is considered up to date depends on the files in `__omp__` and on the
-original source (see {doc}`/contributor/loaders`). Test the shipped package in a clean
-environment before publishing it.
-```
+- **The transformed source** of the module: the directives are replaced by calls to the runtime, so the file can be read
+  (to see what OMP4Py does with your code), tested, or handed to another tool.
+- **With `compile=True`, code that is ready for Cython**: the runtime is imported with a `cimport`, and the
+  `cython_import` modifier and the types of Cython are applied. You can build it yourself, or choose `compiler=None`
+  to make this explicit ({doc}`/user_guide/compiled_mode`).
+- The original sources stay untouched, so the library can always be reprocessed with other options
+  (`ignore_cache=True`).
 
 ## Combine it with package mode
 
-The `__omp__` results are consumed by the package loader, so the library still declares its package:
+The package declares itself, so its modules are processed when a user imports them:
 
 ```python
 # mypkg/__init__.py
@@ -88,4 +63,23 @@ from omp4py import omp
 omp(pkg=__package__)          # or omp(pkg=__package__, compile=True)
 ```
 
-See {doc}`/contributor/loaders` for how the loader decides what to reuse.
+What the package loader does at import time, and how it uses the `__omp__` folder, is described in
+{doc}`/contributor/loaders`.
+
+## What the package does with it
+
+The package declares itself with `omp(pkg=...)` (above), and that is what makes its loader look in `__omp__` **first**.
+The file that `omp(py=...)` writes starts with `# omp4py: api=<x.y>` and nothing else: a package that was built will not
+change, so the loader does not compare it with the source or with the options, it **uses it as it is**. The dates of
+the files do not matter, so it survives a copy or a `pip install`, and pip compiles `__omp__/<module>.py` as any other
+file, so the bytecode is also there.
+
+- The only thing that is checked is the **API** (`omp4py.__api_version__`, `x.y`): the file works with an OMP4Py that
+  has the same `x` and an `y` that is equal or greater. If it does not, the import fails and says which API the file was
+  made for. The version of OMP4Py that built the package is not required.
+- Process with the options that the package should have: the options of `omp(pkg=...)` do not change a built file.
+- If you edit a source after the build, process it again (or delete `__omp__`): a built file is not compared with it.
+- The original `.py` files are not needed: a package shipped with only `__omp__/<module>.py` is imported too.
+- A module that is **not** built is processed by the loader when it is imported, and its file has a key of the source and
+  the options, so it is processed again when they change (this is what happens while you develop).
+- Details in {doc}`/contributor/loaders`.

@@ -1,63 +1,72 @@
 # Benchmarks
 
-The folder `examples/` of the repository is a separate small package
-(`omp4py_examples`) with the programs used for the performance evaluation in the
-[papers](index.md). It installs a command, `omp4pyex`:
+The repository has a benchmark suite, `omp4py-bench`, in the folder `benchmarks/`. It is a separate package, so it
+does not depend on OMP4Py: it runs the same programs with **OMP4Py** (without types and with types), with
+[PyOMP](https://github.com/python-for-hpc/pyomp) (OpenMP for Numba) and sequentially, and it prints the times, the
+speedups and a final table to compare them. It was made to measure OMP4Py in a laptop, to measure the scalability of a
+node of a cluster, and to compare OMP4Py with PyOMP.
+
+The complete guide (installation with the OMP4Py of PyPI or the one of the repository, PyOMP, a Slurm script, how to
+add a benchmark, problems) is in the file `benchmarks/README.md` of the repository. Here is the short version.
 
 ```bash
-omp4pyex <mode> <test> <threads> [args...]
+uv venv -p 3.14t .venv-bench                 # OMP4Py needs a free-threaded Python
+source .venv-bench/bin/activate
+uv pip install "./benchmarks[omp4py]"        # the suite and OMP4Py
+
+omp4py-bench info                            # the machine and what can run
+omp4py-bench run                             # everything, with a size chosen for this machine
+omp4py-bench run pi mandelbrot --size A      # two benchmarks, size A
 ```
 
-| Argument | Values |
-| --- | --- |
-| `mode` | `0` pure, `1` hybrid, `2` compiled, `3` compiled with types, `-1` PyOMP (Numba) for comparison |
-| `test` | `fft`, `graphc`, `fib`, `jacobi`, `lud`, `maze`, `md`, `pi`, `qsort`, `quad`, `wordcount` |
-| `threads` | Number of threads |
-| `args` | Positional arguments of the benchmark (`n`, `seed`, ...); each is `eval`-ed |
+## The implementations
 
-With `uv`:
+| Implementation | Python it needs | Notes |
+| --- | --- | --- |
+| OMP4Py | 3.13+ free-threaded | the code without types |
+| OMP4Py typed | 3.13+ free-threaded | the same code with type annotations, for the Cython compiler |
+| PyOMP | 3.10 to 3.14 (also `3.14t`), Linux or macOS | the syntax of PyOMP differs, so it has its own version of every program |
+| sequential | any | the reference that every result is compared with |
 
-```bash
-cd examples
-uv run -p 3.14t omp4pyex 1 pi 4 2000000
-```
+The suite is installed on its own and OMP4Py and PyOMP are backends that you add to the same environment (both work in a
+free-threaded `3.14t`), so one command runs and compares them. With none of them only the sequential reference runs. If
+they cannot share a Python, run each environment with `--output` and join the files with `omp4py-bench report`. Where a program cannot be
+written for an implementation (PyOMP has no dynamic schedule and does not compile NetworkX), the tables show `n/s`.
 
 ## The programs
 
-| Benchmark | What it computes | Default size | Directives it uses |
-| --- | --- | --- | --- |
-| `fft` | Fast Fourier Transform of a complex vector | 2²⁴ numbers | `parallel`, `for` |
-| `graphc` | Clustering coefficient of a NetworkX graph | 300k vertices, 100 edges each | `parallel for` (non-numeric objects; PyOMP cannot run it) |
-| `jacobi` | Jacobi iteration for `A·x = b` | 3000 × 3000, ≤ 1000 iterations | `parallel`, `single`, `for reduction`, `barrier` (also with `mpi4py`) |
-| `lud` | LU decomposition | 2000 × 2000 | `parallel`, `single`, `for` |
-| `maze` | Breadth-first search on a grid | `n=10` | `parallel`, `single`, **`task firstprivate`** |
-| `md` | Molecular dynamics | 8000 particles, 10 steps | `parallel for`, `parallel reduction`, `for` |
-| `pi` | Riemann integral for π | n = 2·10⁹ | `parallel for reduction` |
-| `qsort` | Quicksort | 4·10⁸ elements, limit 10⁵ | `parallel`, `single`, **`task if`** |
-| `quad` | Numerical quadrature | | `parallel for reduction` |
-| `fib` | Recursive Fibonacci | | `parallel`, `single`, **`task if`**, **`taskwait`** |
-| `wordcount` | Word frequency | 10⁶ words or a file | `parallel`, `for`, `critical` |
+| Benchmark | What it computes | Directives it uses |
+| --- | --- | --- |
+| `pi`, `pi-dynamic` | Riemann sum of 4/(1+x²) | `parallel for`, `reduction(+)`, static and dynamic schedule |
+| `quad` | Numerical integration | `parallel for`, `reduction(+)` |
+| `mandelbrot`, `mandelbrot-dynamic` | Escape iterations of a grid of the complex plane | `parallel for`, `reduction(+)`, static and dynamic schedule |
+| `collatz`, `collatz-dynamic` | Starting number with the longest Collatz chain | `parallel for`, `reduction(max)`, static and dynamic schedule |
+| `fib` | Recursive Fibonacci | `parallel`, `single`, `task`, `taskwait` |
+| `qsort` | Parallel quicksort (tasks above a size limit) | `task` |
+| `maze` | Path through a perfect maze | `task firstprivate` |
+| `fft` | Fast Fourier Transform | `parallel`, `for` |
+| `jacobi` | Jacobi iteration for `A·x = b` | `for reduction`, `barrier`, `single` |
+| `lud` | LU decomposition | `parallel`, `for`, `single` |
+| `md` | Molecular dynamics | `parallel reduction`, `for`, `parallel for` |
+| `graphc` | Clustering coefficient of a graph (NetworkX) | `parallel for` |
+| `wordcount` | Word frequencies | `parallel`, `for`, `critical` |
 
-The default sizes are those of the paper (HPC scale); use smaller ones to try them on a laptop.
+## Sizes, threads and results
 
-## Pi in the four modes
+* **Sizes**: five classes, `S`, `W`, `A`, `B` and `C`, as in the NAS benchmarks (each has about four times the work of
+  the one before). `--size auto`, the default, picks for every benchmark the biggest class that takes about
+  `--target` seconds (5 by default) on this machine. `--set pi.n=300000000` changes one parameter.
+* **Threads**: `--threads auto` measures 1, the powers of two and the number of cores. Use `--cores N` for the number of
+  *physical* cores if it is not detected right (install `psutil` to detect them), and do not use more threads than
+  cores.
+* **Compiled**: the OMP4Py kernels are compiled with Cython when there is a C compiler (`--compile`), and the report
+  says when they are not. The typed version is the one that gains most from the compiler.
+* **Results**: every implementation runs in a process of its own and is checked against the sequential result, so a
+  crash or a wrong result is reported and the rest goes on. `--output file.json` saves the results.
 
-`examples/omp4py_examples/pi.py` contains the same kernel for every mode. Compare them:
+For a program that you write yourself, the rules to follow are in {doc}`/user_guide/performance`. When you report
+numbers, always say the mode (compiled or not), the Python build (`sys._is_gil_enabled()`), the number of cores and the
+size.
 
-```{literalinclude} ../examples/omp4py_examples/pi.py
-:language: python
-:lines: 14-35
-```
-
-The first function is the PyOMP/Numba version; the other two are the OMP4Py versions. The
-second is selected by `omp(compile=use_compiled())`, the third adds type annotations (mode 3).
-
-## Measuring your own code
-
-1. Warm up before timing ({doc}`/user_guide/performance`).
-2. Run with 1, 2, 4, ... threads (`omp_set_num_threads` or `OMP_NUM_THREADS`).
-3. Report speedup `T(1)/T(p)` and efficiency `speedup/p`.
-4. Always state the mode, the Python build (`sys._is_gil_enabled()`), and the hardware.
-
-This repository does not publish benchmark numbers in the documentation; see the papers cited on
-the {doc}`home page <index>` for the measured results.
+This repository does not publish benchmark numbers in the documentation; see the papers cited on the
+{doc}`home page <index>` for the measured results.

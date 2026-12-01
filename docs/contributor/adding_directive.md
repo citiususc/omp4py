@@ -228,7 +228,7 @@ from before your change is not reused.
 ## 7 · Tests and documentation
 
 - Add tests under `test/basic/`: a plain function containing the directive, and a `test_*` that
-  preprocesses it with `omp(function)` and checks the result. Add error cases with
+  decorates it with `omp` and checks the result. Add error cases with
   `pytest.raises(SyntaxError)`.
 - Document the construct in the {doc}`user guide </user_guide/directives>` with a complete example
   that you have run, and update {doc}`/compatibility/coverage`.

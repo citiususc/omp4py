@@ -228,4 +228,5 @@ print(time.perf_counter() - t0)
 - The first call of a compiled function pays the build cost.
 - Vary the number of threads (`omp_set_num_threads` or `OMP_NUM_THREADS`) and compute speedup
   `T(1)/T(p)` and efficiency `speedup/p`.
-- See {doc}`/benchmarks` for the benchmark programs of the repository.
+- See {doc}`/benchmarks` for the benchmark suite of the repository: it measures the programs with OMP4Py, with and
+  without types, and with PyOMP.

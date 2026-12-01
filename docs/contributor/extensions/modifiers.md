@@ -115,6 +115,12 @@ table of the transformer, and reads that name instead. It is off by default beca
 the function starts changes what the program does if some code that the function calls assigns that variable
 while it runs. It does not run when the code is compiled.
 
+Another one that is **off by default** is `cython_import` (`omp4py/core/modifiers/omp/cimports.py`), the opposite of
+that one: it is meant for code that is compiled (by OMP4Py or by the user), it runs before the transformer, and it changes the `import` of the packages
+that you name into the Python spelling of a `cimport`, placed at the top of the module, so the compiled function calls
+C (`math.sin` becomes the function of `libc.math`). The packages come from `modifiers_args={"cython_import": ...}`; see
+{doc}`/user_guide/compiled_mode`.
+
 ## Typical uses
 
 - Optimisations specific to a back-end (types, casts, inlining).

@@ -278,7 +278,7 @@ flowchart TB
     B --> C{"extension already<br/>in opt.cache?"}
     C -- yes --> L["load the extension"]
     C -- "no / ignore_cache" --> D["process(): transform the AST"]
-    D --> E["insert: from cython.cimports.omp4py import runtime as _omp"]
+    D --> E["insert: import cython.cimports.omp4py.runtime as _omp"]
     E --> F["cythonize(): unparse → temporary .py → Cython → build_ext"]
     F --> L
     L --> R["return the compiled object"]

@@ -46,7 +46,7 @@ omp4py/
     ├── icvs/              internal control variables, OMP_* parsing
     └── lowlevel/          atomics, mutexes, thread-local storage, numeric aliases
 docs/                      this documentation (Sphinx + MyST + Shibuya)
-examples/                  benchmark programs (CLI: omp4pyex)
+benchmarks/                benchmark suite, independent of OMP4Py (CLI: omp4py-bench)
 test/                      pytest suite
 ```
 

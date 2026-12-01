@@ -23,13 +23,4 @@ class Solver:
         return s
 
 
-# omp can also be called as a function on an existing object:
-def plain(n):
-    s = 0
-    with omp("parallel for reduction(+:s) num_threads(2)"):
-        for i in range(n):
-            s += i
-    return s
-
-
-print(total(10), Solver(10).run(), omp(plain)(10))
+print(total(10), Solver(10).run())

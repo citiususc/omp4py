@@ -33,7 +33,7 @@ from omp4py import omp
   - Process every module of a **package** when it is imported
   - {doc}`packages`
 * - `omp(py="module.py")`
-  - **Preprocess a file** ahead of time (to distribute libraries)
+  - **Preprocess a file** at build time, from `setup.py` (not when the program runs)
   - {doc}`files`
 * - `my_omp = omp(alias="my_omp", ...)`
   - Create a **decorator with defaults**
@@ -74,7 +74,8 @@ the options of that preprocessing run.
   - Compile the transformed code to native code with Cython ({doc}`/user_guide/compiled_mode`).
 * - `compiler`
   - `"cython"`
-  - Backend used when `compile=True`.
+  - Compiler used when `compile=True`: `"cython"`, a function (`"package.subpackage:function"`) or `None`
+    ({doc}`/user_guide/compiled_mode`).
 * - `compiler_args`
   - `{}`
   - Extra arguments for the compiler (for example `compiler_directives`).
