@@ -29,7 +29,7 @@ def run_backend(  # noqa: PLR0913
     threads: Sequence[int],
     repeats: int,
     verify: bool,  # noqa: FBT001
-    compile_mode: str,
+    compiled: bool,
     reference: Any = None,
     timeout: float | None = None,
     log: Log = print,
@@ -43,7 +43,7 @@ def run_backend(  # noqa: PLR0913
         threads: Numbers of threads to measure.
         repeats: Times that each measure is repeated.
         verify: Whether to compare the implementation with the sequential one on the smallest size first.
-        compile_mode: `yes` or `no`: whether the OMP4Py kernels are compiled.
+        compiled: whether the OMP4Py kernels are compiled.
         reference: The result of another implementation, to compare with.
         timeout: Seconds after which the process is killed, `None` for no limit.
         log: Where the progress is written.
@@ -51,7 +51,7 @@ def run_backend(  # noqa: PLR0913
     Returns:
         What happened, and the first result of the implementation if it is right.
     """
-    run = BackendRun(backend.key, backend.display(), compiled=backend.compiled)
+    run = BackendRun(backend.key, backend.label, mode=backend.mode)
     if backend.key in bench.unsupported:
         run.status, run.reason = "unsupported", bench.unsupported[backend.key]
         return run, None
@@ -62,7 +62,7 @@ def run_backend(  # noqa: PLR0913
         "threads": list(threads),
         "repeats": repeats,
         "verify": verify and backend.key != "seq",
-        "compile": compile_mode,
+        "compile": compiled,
         "reference": reference,
     }
     if bench.in_process:  # an MPI program: the process that `mpirun` started is the one that has to run it
@@ -127,7 +127,7 @@ def run_benchmark(  # noqa: PLR0913
     backends: Sequence[Backend],
     repeats: int = 3,
     verify: bool = True,  # noqa: FBT001, FBT002
-    compile_mode: str = "no",
+    compiled: bool = False,
     timeout: float | None = None,
     log: Log = print,
 ) -> BenchmarkRun:
@@ -143,7 +143,7 @@ def run_benchmark(  # noqa: PLR0913
         backends: The backends to run.
         repeats: Times that each measure is repeated.
         verify: Whether to compare every implementation with the sequential one on the smallest size first.
-        compile_mode: `yes` or `no`: whether the OMP4Py kernels are compiled.
+        compiled: whether the OMP4Py kernels are compiled.
         timeout: Seconds after which the process of an implementation is killed.
         log: Where the progress is written.
 
@@ -155,10 +155,10 @@ def run_benchmark(  # noqa: PLR0913
     for backend in backends:
         if backend.reason:  # not installed here
             result.backends.append(
-                BackendRun(backend.key, backend.display(), "unavailable", backend.reason, compiled=backend.compiled),
+                BackendRun(backend.key, backend.label, "unavailable", backend.reason, mode=backend.mode),
             )
             continue
-        run, first = run_backend(bench, backend, params, threads, repeats, verify, compile_mode, reference, timeout, log)
+        run, first = run_backend(bench, backend, params, threads, repeats, verify, compiled, reference, timeout, log)
         result.backends.append(run)
         if reference is None and first is not None:
             reference = first

@@ -5,7 +5,7 @@ Benchmarks for OpenMP in Python. They measure how fast and how well a program sc
 | Implementation | What it is | Python it needs |
 | --- | --- | --- |
 | **OMP4Py** | OMP4Py, the code without types | **free-threaded** (`3.13t`, `3.14t`...) |
-| **OMP4Py typed** | OMP4Py, the same code with type annotations, which is what Cython can optimize | the same |
+| **OMP4Py typed** | OMP4Py, the same code with type annotations, which is what Cython can optimize; only measured with `--compile` | the same |
 | **PyOMP** | [PyOMP](https://github.com/python-for-hpc/pyomp), OpenMP for Numba | `3.13` and `3.14`, also the free-threaded `3.14t`; Linux or macOS (not Windows) |
 | **sequential** | plain Python, the reference that every result is compared with | any |
 
@@ -22,7 +22,7 @@ the scalability of a machine.
 * [Comparing environments](#comparing-environments)
 * [Running on a cluster](#running-on-a-cluster)
 * [The benchmarks](#the-benchmarks)
-* [Compiled or not compiled](#compiled-or-not-compiled)
+* [Modes of OMP4Py](#modes-of-omp4py)
 * [MPI and OpenMP](#mpi-and-openmp)
 * [Problems](#problems)
 * [Adding a benchmark](#adding-a-benchmark)
@@ -42,7 +42,7 @@ omp4py-bench run                             # everything, with the size chosen 
 ```
 
 `info` is the first thing to run: it says the cores, the Python and which implementations work (and why not, if one
-does not). With `--compile yes` it also checks that OMP4Py can compile here.
+does not). With `--compile` it also checks that OMP4Py can compile here.
 
 ## Environment and backends
 
@@ -135,10 +135,11 @@ Without names it runs every benchmark **except `jacobi-mpi`**, which is only run
 | `--target SECONDS` | Time that `--size auto` aims at for the largest measure (default 5). |
 | `--threads 1,2,4,8\|auto` | Numbers of threads to measure (default `auto`, see [Threads and cores](#threads-and-cores)). |
 | `--cores N` | Number of physical cores, if they are not detected right. |
-| `--backends seq,omp4py,omp4py_typed,pyomp` | Implementations to run (default: all but `seq`). Add `seq` to time the sequential reference. |
+| `--backends seq,omp4py,omp4py_typed,pyomp` | Implementations to run (default: all but `seq`). Add `seq` to time the sequential reference. `omp4py_typed` is only measured with `--compile` (the types matter only to the compiler), so without it `run` leaves it out and says so. |
 | `--repeats N` | Repetitions of every measure; the best time is the one that counts (default 3). |
 | `--set BENCH.PARAM=VALUE` | Change one parameter, for example `--set pi.n=300000000`. Repeat it for several. |
-| `--compile yes\|no` | You choose: `yes` compiles the OMP4Py kernels with Cython (and stops if it cannot), `no` runs them as Python code (default). See [Compiled or not compiled](#compiled-or-not-compiled). |
+| `--pure` | `pure` mode: the OMP4Py runtime written in Python (the same as `OMP4PY_PURE=1`). See [Modes of OMP4Py](#modes-of-omp4py). |
+| `--compile` | `compiled` mode: compile the OMP4Py kernels with Cython (it stops if it cannot) and measure the typed implementation too. It cannot be given with `--pure`. Without either, OMP4Py runs in `hybrid` mode. |
 | `--timeout SECONDS` | Kill an implementation that takes more than this in one benchmark. |
 | `--no-verify` | Do not check the implementations against the sequential one first. |
 | `--output FILE` | Save the results in a JSON file, to join them with `report`. |
@@ -179,8 +180,8 @@ work of the one before:
 default) with all the threads that you measure. It does not run the big classes to find out: it times the smallest one
 and scales:
 
-1. **It picks the implementation to time**: the first of these that can run, `omp4py_typed`, `pyomp`, `omp4py` or `seq`
-   (the typed one is the fastest when it is compiled, so it is the one that sets the size).
+1. **It picks the implementation to time**: the first of these that is in this run and can run, `omp4py_typed`, `pyomp`,
+   `omp4py` or `seq` (the typed one is the fastest, and it is only in the runs with `--compile`).
 2. **It times class `S` with ONE thread** (best of three). One thread on purpose: with many, the time of a small class is
    mostly the cost of starting the threads, which has nothing to do with the work, and every class would look too slow.
 3. **It divides that time by the largest number of threads** of the run (`--threads`), that is, it assumes the best that can
@@ -197,9 +198,9 @@ with 8 threads is `0.25 s / 8 = 31 ms` for `S`, and each class has four times th
 Things to know:
 
 * The same class is used for **every implementation** of that benchmark, so the slow ones (`omp4py` without types, or
-  everything with `--compile no`) take much longer than the fast one that set the size. The size is chosen with the
-  implementation that is the fastest *in this run*: with `--compile no` the typed one is not compiled, so the classes
-  are smaller than with `--compile yes`.
+  `pure` or `hybrid` ones) take much longer than the fast one that set the size. The size is chosen with the
+  implementation that is the fastest *in this run*: without `--compile` there is no typed one, so the classes are
+  smaller than with `--compile`.
 * It is an estimate. It assumes perfect scaling and that the time grows with the `work`, so a benchmark that does not
   scale (or that is limited by the memory) takes longer than `--target` with all the threads. Use `--target` to change
   the aim, or a fixed class (`--size A`) to compare runs.
@@ -238,30 +239,47 @@ Mandelbrot (dynamic schedule)  [mandelbrot-dynamic]   class W
   max_iter : 500   iterations at most per point
   ...
   time (best of the repetitions) and speedup over one thread
-                                   1                 2                 4                 8
-  OMP4Py                       2.48s     1.28s   1.94x     656ms   3.79x     414ms   6.00x
-  OMP4Py typed                  96ms      49ms   1.95x      30ms   3.23x      19ms   5.13x
+  implementation  mode                       1                 2                 4                 8
+  OMP4Py          compiled               2.48s     1.28s   1.94x     656ms   3.79x     414ms   6.00x
+  OMP4Py typed    compiled                96ms      49ms   1.95x      30ms   3.23x      19ms   5.13x
 ```
 
-Each cell has the best time and the **speedup** over the same implementation with one thread (`T(1) / T(n)`). A row
-that did not run says why: `unsupported` (the benchmark cannot be written for it), `unavailable` (not installed) or
+Every row has the **implementation** and its **mode**, the way it ran: `python` (the sequential reference), `pure`,
+`hybrid` or `compiled` (OMP4Py, see [Modes](#modes-of-omp4py)) or `jit` (PyOMP, which Numba compiles when it runs).
+
+Each cell has the best time and the **speedup** over the same implementation with one thread (`T(1) / T(n)`). If an
+implementation was not measured with 1 thread (`--threads 2,4,8`), **its time with 1 thread is calculated** from the
+smallest number of threads that was measured, `m`: `T(1) = m x T(m)` (it assumes that the code scales perfectly up to
+`m` threads, so the speedup with `m` threads is `m`). A `warning` under its row, and at the end of the summary, says it.
+A row that did not run says why: `unsupported` (the benchmark cannot be written for it), `unavailable` (not installed) or
 `failed` (error, wrong result, crash or timeout).
 
-At the end there is a **summary** with one row per benchmark and the largest number of threads: the time, the speedup
-and the efficiency (`speedup / threads`) of every implementation, the geometric mean of the speedups, and, if PyOMP
-ran, how many times faster or slower than PyOMP each implementation is:
+At the end there are three more tables. They are also what `report` prints.
+
+* **SUMMARY**: one row per benchmark and the time of every implementation and mode with the largest number of threads,
+  and two rows with the geometric mean, over the benchmarks, of how much faster each one is than the sequential code
+  (`vs sequential`) and than PyOMP (`vs PyOMP`). A number over 1 means faster.
+* **GAINS**: what each change of OMP4Py gives with the same number of threads, as time before / time after: the
+  `native runtime` (`pure` to `hybrid`), `compile` (`hybrid` to `compiled`), the `types` (compiled without and with type
+  annotations) and `everything` (`pure` to typed and compiled). It is what tells you where the
+  speed comes from. A change appears only if both of its sides were measured.
+* **SCALABILITY**: for every implementation and mode, and every number of threads, the geometric mean over the
+  benchmarks of the speedup over one thread and the efficiency (`speedup / threads`). Under it, how **stable** the
+  measures are: how much the longest repetition of a measure is over the shortest (the median of all the measures, and
+  the worst one, with the benchmark that has it). If the worst is over 25 % there is a warning: use more `--repeats`,
+  or `--stat median`.
 
 ```text
-SUMMARY  (8 threads: time, speedup over one thread, efficiency)
-benchmark           class                OMP4Py        OMP4Py typed
-mandelbrot-dynamic  W         414ms   6.0x  75%    19ms   5.1x  64%
-collatz-dynamic     W          54ms   6.1x  76%    52ms   6.4x  79%
-geomean                              ...
+SUMMARY  (time with 8 threads, best of the repetitions)
+                              sequential       OMP4Py       OMP4Py       OMP4Py typed
+benchmark           class         python         pure     compiled         compiled
+pi                  A              9.20s        1.90s       900ms             60ms
+...
+vs sequential                          -        4.84x       10.2x             153x
 ```
 
 `n/s` is "not supported": that implementation does not exist for that benchmark (for example PyOMP has no dynamic
-schedule). `vs PyOMP` is the time of PyOMP divided by the time of the implementation, so a number over 1 means faster
-than PyOMP.
+schedule), and `-` that it did not run.
 
 ## Comparing environments
 
@@ -283,33 +301,77 @@ Then, in any environment of the suite:
 
 ```bash
 omp4py-bench report omp4py.json pyomp.json
-omp4py-bench report omp4py.json pyomp.json --threads 4      # the table of another number of threads
+omp4py-bench report omp4py.json pyomp.json --threads 4      # the summary and the gains of another number of threads
+omp4py-bench report omp4py.json pyomp.json --sections gains,scalability   # only some parts
 ```
 
 ### How `report` joins the files
 
 `run --output file.json` saves the machine (system, Python, GIL, cores, versions of the packages) and, for every benchmark,
-its class, its parameters and what happened with each implementation (the times of every repeat with every number of
-threads, or why it did not run). `report` reads any number of those files, **adds nothing and measures nothing**, and
-prints the final table:
+its class, its parameters and what happened with each implementation: the times of every repeat with every number of
+threads, the mode in which it ran, or why it did not run. `report` reads any number of those files,
+**adds nothing and measures nothing**, and prints, for every benchmark, the same table of scalability that `run` printed
+(a column per number of threads), and then the summary, the gains and the scalability. `--sections` chooses what to
+print, from `environments` (the Python, the GIL, the OMP4Py runtime, the implementations and the versions of the libraries of
+every file), `tables` (the table of every benchmark), `summary`, `gains` and `scalability`, for example
+`--sections summary,gains`.
 
 * **Which results go together.** Two runs are the same row when they have the same benchmark, the same size class and
-  the same number of MPI processes. The implementations of both are put in that row, in the order of the tables.
-* **If an implementation is in two files**, the first one that has it with a result is kept (a run that failed or was
-  `unavailable` is replaced by one that worked). So join files of *different* environments, not repeated measures.
-* **If the parameters differ** (another `--size`, or a `--set`) it prints a warning, because the times are not
-  comparable; use the same `--size` and `--set` in every environment.
-* **The table is for one number of threads**, by default the largest one that was measured in some file
-  (`--threads N` chooses another). The speedup is always over the same implementation with 1 thread, so each file needs
-  `1` in `--threads`.
-* The machine of every file is printed first, so you can see that the files are from the same machine (they should be).
+  the same number of MPI processes. The implementations of both are put in that row.
+* **An implementation is its name and its mode.** `OMP4Py pure` and `OMP4Py compiled` are different columns, so you can
+  join the file of a pure run with the one of a compiled run and see both. The order is the sequential reference, then
+  by mode (`pure`, `hybrid`, `compiled`, OMP4Py without and with types in each one) and PyOMP at the end. The
+  sequential reference is in every file, so it is not a duplicate: the first one is used.
+* **If the same implementation in the same mode is in two files**, it prints a warning and keeps the first one that has a
+  result (a run that failed or was `unavailable` is replaced by one that worked). So join files of *different*
+  implementations or modes, not repeated measures.
+* **If the parameters differ** (another `--size`, or a `--set`) it **stops with an error**, because the times are not
+  comparable; use the same `--size` and `--set` in every file.
+* **How the repetitions are treated** (`--stat`). Every measure has the time of each repetition, and the tables show one
+  number: `min` (the default: the best time), `max` (the worst), `mean` (`average` is the same) or `median`. The speedups
+  are computed with the same choice, and the title of the tables says which one it is. The best time is the least
+  disturbed by the rest of the machine; the mean and the median show how stable the runs are, and the maximum, the worst
+  case.
+* **The summary and the gains are for one number of threads**, by default the largest one that was measured in some file
+  (`--threads N` chooses another); the tables of the benchmarks have all of them. The speedup is over the same
+  implementation with 1 thread, so every file needs `1` in `--threads`.
+* **The files have to be from the same machine**: the system, the architecture, the processor and the number of cores
+  must be equal in all of them, or `report` stops with an error. The Python and the packages may differ (PyOMP and OMP4Py
+  usually run in different environments). The machine is printed first, and then the `ENVIRONMENTS` table says, for every file, which Python and which
+  libraries it was measured with and which implementations and modes are in it.
+
+To see everything that can be measured, one run for every mode (the sequential reference goes in the first one):
+
+```bash
+omp4py-bench run --size A --threads 1,2,4,8 --backends seq,omp4py --pure --output pure.json
+omp4py-bench run --size A --threads 1,2,4,8 --backends omp4py --output hybrid.json
+omp4py-bench run --size A --threads 1,2,4,8 --backends omp4py,omp4py_typed --compile --output compiled.json
+omp4py-bench run --size A --threads 1,2,4,8 --backends pyomp --output pyomp.json     # in the PyOMP environment
+omp4py-bench report pure.json hybrid.json compiled.json pyomp.json
+omp4py-bench report pure.json hybrid.json compiled.json pyomp.json --stat median     # the median of the repetitions
+```
+
+```text
+Pi (static schedule)  [pi]   class A
+  n=200,000,000, schedule=static, chunk=4,096
+
+  time (best of the repetitions) and speedup over one thread
+  implementation  mode                       1                 2                 4                 8
+  sequential      python                9.20s
+  OMP4Py          pure                  9.02s     4.90s   1.84x     2.71s   3.33x     1.90s   4.74x
+  OMP4Py          compiled              4.10s     2.20s   1.86x     1.20s   3.42x    900ms   4.56x
+  OMP4Py typed    compiled              180ms      99ms   1.82x      55ms   3.27x      60ms   3.00x
+  PyOMP           jit                   177ms      89ms   1.99x      46ms   3.85x      32ms   5.53x
+```
+
+(The numbers of this example are invented, to show the layout.)
 
 A benchmark with MPI (`jacobi-mpi`) saves the **number of processes** in its results, so the runs with 1, 2 and 4
 processes are three rows (`jacobi-mpi`, `jacobi-mpi x2`, `jacobi-mpi x4`) and are not mixed; the threads of the table are
 the ones of each process. Launch it once for every number of processes, with `--output` of its own, and join the files:
 
 ```bash
-for n in 1 2 4; do mpirun -n $n omp4py-bench run jacobi-mpi --size W --threads 1,2 --compile yes --output mpi$n.json; done
+for n in 1 2 4; do mpirun -n $n omp4py-bench run jacobi-mpi --size W --threads 1,2 --compile --output mpi$n.json; done
 omp4py-bench report mpi1.json mpi2.json mpi4.json
 ```
 
@@ -326,7 +388,7 @@ The suite does not need anything special: it counts the processors that the job 
 #SBATCH --time=02:00:00
 
 source .venv-omp4py/bin/activate
-omp4py-bench run --size auto --target 20 --compile yes --cores "$SLURM_CPUS_PER_TASK" \
+omp4py-bench run --size auto --target 20 --compile --cores "$SLURM_CPUS_PER_TASK" \
     --output "omp4py-$SLURM_JOB_ID.json" --timeout 900
 ```
 
@@ -334,7 +396,7 @@ omp4py-bench run --size auto --target 20 --compile yes --cores "$SLURM_CPUS_PER_
 * `--cores` is the number of **physical** cores that the job has. If the node has hyper-threading and Slurm gives you
   logical CPUs, divide by two.
 * `--target` is the time of the largest measure of every benchmark; the whole run takes several times that.
-* Compile before the job if the compute nodes have no C compiler: run `omp4py-bench run pi --size S --compile yes` once in a node
+* Compile before the job if the compute nodes have no C compiler: run `omp4py-bench run pi --size S --compile` once in a node
   that has it (it fills the cache of OMP4Py, in `~/.cache/omp4py` or the folder of `OMP4PY_CACHE_DIR`) and use the same
   cache in the job.
 * The cache of OMP4Py can be set with `OMP4PY_CACHE_DIR=/path` to keep it out of your home.
@@ -375,16 +437,33 @@ does not parse `reduction(max:...)` and cannot compile libraries like NetworkX. 
 written the benchmark says so in `list` and the tables show `n/s`. Typed OMP4Py is not written where the types cannot
 help (`graphc`: the work is inside NetworkX).
 
-## Compiled or not compiled
+## Modes of OMP4Py
 
-OMP4Py can run the kernels as Python code or compile them with Cython into a C extension. The speed is very different
-(the compiled typed Mandelbrot is about 25 times faster than the compiled one without types), so **you choose** with
-`--compile`, and the report always says which one it is:
+OMP4Py can run in three **modes**, which are different programs for the clock, so the suite lets you measure all of them
+and the report shows the mode of every row:
 
-| Option | What happens |
-| --- | --- |
-| `--compile no` (default) | The kernels run as Python code. Nothing to install. |
-| `--compile yes` | The kernels are compiled with Cython. If OMP4Py cannot compile here the run stops and says why (there is no fallback to Python code: the numbers would not be the ones that you asked for). |
+| Mode | The runtime | Your code | How |
+| --- | --- | --- | --- |
+| `pure` | Python | Python | `--pure` (or `OMP4PY_PURE=1`) |
+| `hybrid` | native (Cython) | Python | the default, if the native runtime is built |
+| `compiled` | native (Cython) | compiled with Cython | `--compile` |
+
+The runtime is the code that creates the threads, schedules the loops and synchronizes (`omp_get_thread_num`, the
+barriers...). The native one is built when OMP4Py is installed with its extension; if it was not built, OMP4Py runs
+`pure` whatever you ask (the report says `pure`), and `omp4py-bench info` says which runtime it found. Typed OMP4Py
+(`omp4py_typed`) is a different implementation of the benchmark, with type annotations, which only the compiler can take
+advantage of. That is why it is **only measured with `--compile`**: without the compiler the annotations change nothing
+and `run` leaves it out.
+
+All the measures of a run are of one mode: the mode is chosen for the whole command and every implementation runs in its
+own process with it. To have all of them, one command for every mode and `report` to join them
+([Comparing environments](#comparing-environments)). `--pure` and `--compile` exclude each other (compiling needs the native
+runtime), and the command refuses both.
+
+The speed is very different (the compiled typed Mandelbrot is about 25 times faster than the compiled one without
+types, and the compiled one is several times faster than `hybrid`), so **you choose**, and the report always says which
+one it is. If `--compile` is chosen and OMP4Py cannot compile here (or there is no native runtime) the run stops and says why: there is no fallback
+to Python code, because the numbers would not be the ones that you asked for.
 
 Compiling needs:
 
@@ -394,7 +473,7 @@ Compiling needs:
 | macOS | the Xcode command line tools (`xcode-select --install`) |
 | Windows | the Visual Studio Build Tools with "Desktop development with C++". Run the suite from the *x64 Native Tools Command Prompt*, or after `vcvars64.bat`. |
 
-`omp4py-bench info --compile yes` checks it without running anything.
+`omp4py-bench info --compile` checks it without running anything.
 
 The kernels are compiled the first time that they run, **before** the clock starts, and the result is kept in the cache
 of OMP4Py: the second run does not compile again.
@@ -413,7 +492,7 @@ with `mpirun`, one process for each rank, and all of them run the same command:
 
 ```bash
 uv pip install "./benchmarks[omp4py,mpi]"
-mpirun -n 2 omp4py-bench run jacobi-mpi --size W --threads 1,2,4 --compile yes
+mpirun -n 2 omp4py-bench run jacobi-mpi --size W --threads 1,2,4 --compile
 ```
 
 With `n` ranks and `t` threads there are `n * t` threads: do not use more than the cores of the machine (`--threads` is
@@ -429,7 +508,7 @@ How it differs from the other benchmarks:
   the run.
 * **PyOMP is `n/s`**: it cannot be combined with several MPI processes. The sequential reference is the one of `jacobi`,
   and it is computed by every rank to check the result.
-* **A compiled run**: compile once with a single process before (`mpirun -n 1 ... --size S --compile yes`), so that
+* **A compiled run**: compile once with a single process before (`mpirun -n 1 ... --size S --compile`), so that
   two processes do not compile the same kernel at the same time.
 
 An example of the scalability (class `W`, compiled typed OMP4Py, a machine with 4 cores and 8 hardware threads; time with
@@ -446,7 +525,7 @@ An example of the scalability (class `W`, compiled typed OMP4Py, a machine with 
 | What you see | What it means |
 | --- | --- |
 | `OMP4Py: not available (omp4py is not installed)` | There is no OMP4Py in this Python. Install the `omp4py` extra, or run the benchmarks of PyOMP and join the files with `report`. |
-| `OMP4Py: not available (cannot compile: ...)` | You asked for `--compile yes` and OMP4Py cannot compile here: see [Compiled or not compiled](#compiled-or-not-compiled). |
+| `OMP4Py: not available (cannot compile: ...)` | You asked for `--compile` and OMP4Py cannot compile here: see [Modes of OMP4Py](#modes-of-omp4py). |
 | `the GIL is enabled: the threads do not run together` | The Python is not free-threaded: OMP4Py will not scale. Use `3.13t` or `3.14t`. |
 | `PyOMP: not available (pyomp (numba) is not installed)` | There is no PyOMP in this Python. |
 | `failed: wrong result for class S` | The implementation does not give the sequential result: it is a bug. Run with `--quiet`-less output to see the values. |

@@ -8,10 +8,15 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-__all__ = ["STATS", "BackendRun", "BenchmarkRun", "Measure", "load", "save", "stat_name"]
+__all__ = ["MODES", "STATS", "BackendRun", "BenchmarkRun", "Measure", "load", "save", "stat_name"]
 
 STATS = {"min": min, "max": max, "mean": statistics.fmean, "median": statistics.median}
 """How the times of the repetitions of a measure are reduced to one: the shortest, the longest, the mean or the median."""
+
+MODES = ("python", "pure", "hybrid", "compiled", "jit")
+"""The ways in which an implementation runs, in the order of the tables: `python` is the sequential reference; for OMP4Py,
+`pure` is Python code with the runtime in Python, `hybrid` is Python code with the native (Cython) runtime and `compiled`
+is the code compiled with Cython too; `jit` is PyOMP, which Numba compiles when the function is called."""
 
 
 def stat_name(name: str) -> str:
@@ -30,10 +35,9 @@ def stat_name(name: str) -> str:
     return name
 
 
-
 @dataclass
 class Measure:
-    """The times of one backend with one number of threads.
+    """The times of one implementation with one number of threads.
 
     Attributes:
         threads: Number of threads.
@@ -56,29 +60,24 @@ class Measure:
         return STATS[stat](self.times)
 
     @property
-    def best(self) -> float:
-        """The shortest time."""
-        return min(self.times)
-
-    @property
-    def median(self) -> float:
-        """The median time."""
-        return statistics.median(self.times)
+    def spread(self) -> float:
+        """How much the repetitions differ: the longest over the shortest, minus one (0.2 is a 20 % difference)."""
+        return max(self.times) / min(self.times) - 1 if min(self.times) > 0 else 0.0
 
 
 @dataclass
 class BackendRun:
-    """What happened with a backend in a benchmark.
+    """What happened with an implementation in a benchmark.
 
     Attributes:
-        backend: Key of the backend.
+        backend: Key of the implementation (`seq`, `omp4py`, `omp4py_typed` or `pyomp`).
         label: Name shown in the tables.
         status: `ok`, `unsupported` (the benchmark cannot be written for it), `unavailable` (not installed) or `failed`.
         reason: Why it is not `ok`.
         note: Something to know about the run.
         verified: `True` if its result for the smallest size is the sequential one, `None` if it was not checked.
         measures: The times, by increasing number of threads.
-        compiled: Whether the OMP4Py kernels were compiled with Cython (`False` for the other implementations).
+        mode: How it ran, one of `MODES`.
     """
 
     backend: str
@@ -88,12 +87,12 @@ class BackendRun:
     note: str = ""
     verified: bool | None = None
     measures: list[Measure] = field(default_factory=list)
-    compiled: bool = False
+    mode: str = "python"
 
     @property
     def column(self) -> str:
-        """Identify the implementation and the mode: the same implementation compiled and not compiled are two columns."""
-        return f"{self.backend}:C" if self.compiled else self.backend
+        """Identify the implementation and the mode: the same implementation in two modes is two columns."""
+        return f"{self.backend}:{self.mode}"
 
     def measure(self, threads: int) -> Measure | None:
         """Give the measure with a number of threads, if there is one."""
@@ -131,6 +130,16 @@ class BackendRun:
             return None
         return one[0] / many.time(stat)
 
+    def time(self, threads: int, stat: str = "min") -> float | None:
+        """Give the time with a number of threads, `None` if it did not run, was not measured or is wrong.
+
+        Args:
+            threads: Number of threads.
+            stat: How the repetitions are reduced to a time (see `Measure.time`).
+        """
+        m = self.measure(threads)
+        return m.time(stat) if self.status == "ok" and m is not None and not m.error else None
+
 
 @dataclass
 class BenchmarkRun:
@@ -142,7 +151,7 @@ class BenchmarkRun:
         size: Size class that was run.
         params: Parameters of the run.
         threads: Numbers of threads that were measured (of each MPI process, in an MPI benchmark).
-        backends: What happened with each backend.
+        backends: What happened with each implementation.
         ranks: Number of MPI processes, 1 if the benchmark does not use MPI.
     """
 
@@ -154,9 +163,14 @@ class BenchmarkRun:
     backends: list[BackendRun] = field(default_factory=list)
     ranks: int = 1
 
-    def backend(self, column: str) -> BackendRun | None:
-        """Give the run of an implementation, if there is one (`column` is its key, plus `:C` if it was compiled)."""
-        return next((b for b in self.backends if b.column == column), None)
+    def backend(self, key: str, mode: str | None = None) -> BackendRun | None:
+        """Give the run of an implementation, if there is one.
+
+        Args:
+            key: Key of the implementation.
+            mode: Mode of the run. By default, the first one that there is.
+        """
+        return next((b for b in self.backends if b.backend == key and mode in (None, b.mode)), None)
 
 
 def save(path: str | Path, machine: dict[str, Any], runs: list[BenchmarkRun]) -> None:
@@ -183,9 +197,8 @@ def load(path: str | Path) -> tuple[dict[str, Any], list[BenchmarkRun]]:
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     runs = []
     for raw in data["runs"]:
-        backends = []
-        for b in raw["backends"]:
-            measures = [Measure(**m) for m in b.pop("measures")]
-            backends.append(BackendRun(**b, measures=measures))
+        backends = [
+            BackendRun(**{**b, "measures": [Measure(**m) for m in b["measures"]]}) for b in raw["backends"]
+        ]
         runs.append(BenchmarkRun(**{**raw, "backends": backends}))
     return data["machine"], runs

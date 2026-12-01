@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import importlib.metadata
+import importlib.util
 import os
 import platform
 import sys
 
 import psutil
 
-__all__ = ["cores", "describe", "thread_counts", "version_of"]
+__all__ = ["cores", "describe", "omp4py_runtime", "thread_counts", "version_of"]
 
 
 def cores(override: int | None = None) -> tuple[int, int]:
@@ -68,6 +69,19 @@ def version_of(package: str) -> str | None:
         return None
 
 
+def omp4py_runtime() -> str | None:
+    """Tell which runtime of OMP4Py is loaded: `native` (Cython), `pure` (Python, it is chosen with `OMP4PY_PURE=1` or
+    it is what there is if the native one was not built) or `None` if OMP4Py is not installed.
+
+    The answer is the one for this process: importing OMP4Py fixes it.
+    """
+    if importlib.util.find_spec("omp4py") is None:
+        return None
+    import omp4py  # noqa: PLC0415
+
+    return "native" if "cython" in type(omp4py.omp_get_schedule).__name__ else "pure"
+
+
 def describe(core_override: int | None = None) -> dict[str, object]:
     """Describe the machine and the Python, to print it and to save it with the results.
 
@@ -88,6 +102,7 @@ def describe(core_override: int | None = None) -> dict[str, object]:
         "processor": platform.processor() or None,
         "physical_cores": physical,
         "logical_cores": logical,
+        "omp4py_runtime": omp4py_runtime(),
         "packages": {
             name: version_of(name) for name in ("omp4py", "pyomp", "numba", "numpy", "cython", "networkx", "psutil")
         },

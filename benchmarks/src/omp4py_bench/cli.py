@@ -7,6 +7,7 @@ import ast
 import importlib.util
 import os
 import sys
+from pathlib import Path
 from typing import Any
 
 from omp4py_bench import suite
@@ -21,6 +22,23 @@ __all__ = ["main"]
 DEFAULT_BACKENDS = ("omp4py_typed", "omp4py", "pyomp")
 
 
+def _mode_options(parser: argparse.ArgumentParser) -> None:
+    """Add the options that choose the mode of OMP4Py: they exclude each other."""
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--pure",
+        action="store_true",
+        help="`pure` mode: the OMP4Py runtime written in Python (the same as OMP4PY_PURE=1) instead of the native one",
+    )
+    group.add_argument(
+        "--compile",
+        action="store_true",
+        help="`compiled` mode: compile the OMP4Py kernels with Cython (it stops if it cannot) and measure the typed "
+        "implementation too. Without --pure or --compile OMP4Py runs in `hybrid` mode (or `pure` if the native runtime "
+        "is not built)",
+    )
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="omp4py-bench",
@@ -31,12 +49,7 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("list", help="list the benchmarks and their sizes")
     info = commands.add_parser("info", help="show the machine, the Python and which implementations can run here")
     info.add_argument("--cores", type=int, help="number of physical cores, if they are not detected right")
-    info.add_argument(
-        "--compile",
-        choices=("yes", "no"),
-        default="no",
-        help="`yes` checks that the OMP4Py kernels can be compiled, and shows why not if they cannot (default: no)",
-    )
+    _mode_options(info)
 
     run = commands.add_parser("run", help="run benchmarks (all of them but the MPI ones if none is named)")
     run.add_argument("benchmarks", nargs="*", metavar="BENCHMARK", help="benchmarks to run, see `list`")
@@ -68,13 +81,7 @@ def _parser() -> argparse.ArgumentParser:
         metavar="BENCHMARK.PARAM=VALUE",
         help="change a parameter of a benchmark, for example --set pi.n=100000000 (repeat for several)",
     )
-    run.add_argument(
-        "--compile",
-        choices=("yes", "no"),
-        default="no",
-        help="compile the OMP4Py kernels with Cython (`yes`: it stops if it cannot) or run them as Python code "
-        "(`no`, the default)",
-    )
+    _mode_options(run)
     run.add_argument(
         "--timeout",
         type=float,
@@ -88,7 +95,13 @@ def _parser() -> argparse.ArgumentParser:
     join = commands.add_parser("report", help="join result files (for example from PyOMP and from OMP4Py) in one table")
     join.add_argument("files", nargs="+", metavar="FILE", help="files written by `run --output`")
     join.add_argument("--threads", type=int, help="number of threads of the summary table (default: the largest)")
-    join.add_argument("--summary", action="store_true", help="print only the summary, not the table of every benchmark")
+    join.add_argument(
+        "--sections",
+        default=",".join(report.SECTIONS),
+        help=f"what to print, from: {', '.join(report.SECTIONS)} (default: all). `tables` is the table of every benchmark, "
+        "`environments` the Python and the libraries of every file, `summary` the times of all of them, `gains` what the runtime, the compilation and the types give, and "
+        "`scalability` the speedup with each number of threads",
+    )
     join.add_argument(
         "--stat",
         default="min",
@@ -134,14 +147,33 @@ def _list() -> None:
         print(f"{name:<12}skipped: {reason}\n")
 
 
-def _backends(keys: str, compile_mode: str) -> list[Backend]:
+def _sections(text: str) -> list[str]:
+    chosen = [s.strip() for s in text.split(",") if s.strip()]
+    unknown = [s for s in chosen if s not in report.SECTIONS]
+    if unknown:
+        msg = f"unknown section {unknown[0]!r} (sections: {', '.join(report.SECTIONS)})"
+        raise SystemExit(msg)
+    return chosen
+
+
+def _backends(keys: str, compiled: bool, skip: bool = False) -> list[Backend]:  # noqa: FBT001, FBT002
+    """Check the implementations that were asked for.
+
+    Args:
+        keys: Their keys, separated by commas.
+        compiled: Whether the OMP4Py kernels are compiled (`--compile`).
+        skip: Leave out (and say it) the ones that are only measured compiled, if they are not.
+    """
     chosen = []
     for key in (k.strip() for k in keys.split(",") if k.strip()):
         if key not in BACKENDS:
             msg = f"unknown implementation {key!r} (implementations: {', '.join(BACKENDS)})"
             raise SystemExit(msg)
         backend = BACKENDS[key]
-        backend.check(compile_mode)
+        if skip and backend.compiled_only and not compiled:
+            print(f"{backend.label}: not measured, the types only matter when the code is compiled (use --compile)")
+            continue
+        backend.check(compiled)
         chosen.append(backend)
     return chosen
 
@@ -151,7 +183,7 @@ def _info(args: argparse.Namespace) -> None:
     print(report.machine_header(info, machine.thread_counts(info["physical_cores"])))
     for backend in _backends(",".join(BACKENDS), args.compile):
         state = "yes" if not backend.reason else f"no: {backend.reason}"
-        print(f"  {backend.display():<18}{state}" + (f"   ({backend.note})" if backend.note else ""))
+        print(f"  {backend.display():<26}{state}" + (f"   ({backend.note})" if backend.note else ""))
 
 
 def _run(args: argparse.Namespace) -> None:
@@ -159,7 +191,7 @@ def _run(args: argparse.Namespace) -> None:
     info = machine.describe(args.cores)
     physical = info["physical_cores"]
     threads = machine.thread_counts(physical) if args.threads == "auto" else sorted({int(n) for n in args.threads.split(",")})
-    backends = _backends(args.backends, args.compile)
+    backends = _backends(args.backends, args.compile, skip=True)
     names = args.benchmarks or [n for n in suite.names() if not suite.get(n).in_process]  # the MPI ones are named
     root = True
     if any(suite.get(name).in_process for name in names if name in suite.names()) and mpi.available():
@@ -175,7 +207,7 @@ def _run(args: argparse.Namespace) -> None:
     print(report.machine_header(info, threads))
     for backend in backends:
         state = "ready" if not backend.reason else f"not available ({backend.reason})"
-        print(f"  {backend.display():<18}{state}" + (f"   note: {backend.note}" if backend.note else ""))
+        print(f"  {backend.display():<26}{state}" + (f"   note: {backend.note}" if backend.note else ""))
     if not any(b.parallel and not b.reason for b in backends):
         print("\nNo parallel implementation can run in this Python: only the sequential reference is available.")
 
@@ -188,7 +220,7 @@ def _run(args: argparse.Namespace) -> None:
             continue
         runs.append(_run_one(bench, args, backends, threads, overrides.get(name, {}), log))
 
-    print(report.summary_table(runs))
+    print(report.report(runs, stat="min"))
     if args.output and root:
         results.save(args.output, info, runs)
         print(f"\nresults written to {args.output}")
@@ -218,35 +250,61 @@ def _run_one(
     return run
 
 
+SAME_MACHINE = ("system", "machine", "processor", "physical_cores", "logical_cores")
+"""What has to be equal in the files that `report` joins (the Python and the packages may differ: PyOMP and OMP4Py
+usually run in different environments)."""
+
+
 def _report(args: argparse.Namespace) -> None:
     stat = results.stat_name(args.stat)
+    sections = _sections(args.sections)
     merged: dict[tuple[str, str, int], results.BenchmarkRun] = {}
+    first: tuple[str, dict[str, Any]] | None = None
+    loaded: list[tuple[str, dict[str, Any], list[str]]] = []
     for path in args.files:
         info, runs = results.load(path)
-        print(f"{path}: Python {info['python']} (GIL {'on' if info['gil'] else 'off'}), "
-              f"{info['physical_cores']} cores, {info['system']}")
+        if first is None:
+            first = path, info
+        for key in SAME_MACHINE:
+            if info[key] != first[1][key]:
+                msg = (
+                    f"report: {path} was not measured on the same machine as {first[0]} ({key}: "
+                    f"{info[key]!r} and {first[1][key]!r}): the times cannot be compared"
+                )
+                raise SystemExit(msg)
+        loaded.append((Path(path).name, info, report.measured(runs)))
         for run in runs:
             target = merged.setdefault((run.name, run.size, run.ranks), run)
             if target is run:
                 continue
             if target.params != run.params:
-                print(f"  warning: {run.name} class {run.size} has different parameters in {path}")
+                msg = (
+                    f"report: {run.name} class {run.size} has other parameters in {path} than in the first file that "
+                    f"has it ({run.params} and {target.params}): the times cannot be compared (use the same --size and "
+                    "--set in every run)"
+                )
+                raise SystemExit(msg)
             for backend in run.backends:
-                known = target.backend(backend.column)
-                if known is not None and known.status == "ok" and backend.status == "ok":
-                    print(f"  warning: {run.name} class {run.size}: {backend.label} is in more than one file, "
+                known = target.backend(backend.backend, backend.mode)
+                if known is not None and known.status == "ok" and backend.status == "ok" and backend.backend != "seq":  # every file has it
+                    print(f"  warning: {run.name} class {run.size}: {backend.label} ({backend.mode}) is in more than one file, "
                           f"the first one is kept ({path} is ignored for it)")
                 if known is None or (known.status != "ok" and backend.status == "ok"):
                     if known is not None:
                         target.backends.remove(known)
                     target.backends.append(backend)
             target.threads = sorted({*target.threads, *run.threads})
+    if first is not None:
+        info = first[1]
+        print(f"{info['system']} ({info['machine']}), {info['physical_cores']} cores, {info['logical_cores']} logical")
+    if "environments" in sections:
+        print(report.environments_table(loaded))
     for run in merged.values():
         run.backends.sort(key=report.order_key)
-        if not args.summary:
+        if "tables" in sections:
             print(report.run_header(run))
             print(report.benchmark_table(run, stat))
-    print(report.summary_table(list(merged.values()), args.threads, stat))
+    print(report.report(list(merged.values()), sections, args.threads, stat))
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -256,6 +314,8 @@ def main(argv: list[str] | None = None) -> None:
         argv: Arguments. By default the ones of the process.
     """
     args = _parser().parse_args(argv)
+    if getattr(args, "pure", False):
+        os.environ["OMP4PY_PURE"] = "1"  # before OMP4Py is imported: the processes of the benchmarks inherit it
     if args.command == "list":
         _list()
     elif args.command == "info":

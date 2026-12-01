@@ -16,7 +16,7 @@ def choose_size(  # noqa: PLR0913
     backends: Sequence[Backend],
     threads: int,
     target: float,
-    compile_mode: str = "no",
+    compiled: bool = False,
     log: Callable[[str], None] = print,
 ) -> str:
     """Choose the biggest class that is expected to take about `target` seconds with every thread.
@@ -30,7 +30,7 @@ def choose_size(  # noqa: PLR0913
         backends: The backends that are going to run.
         threads: Number of threads of the largest measure.
         target: Seconds that the largest measure should take.
-        compile_mode: `yes` or `no`: whether the OMP4Py kernels are compiled.
+        compiled: whether the OMP4Py kernels are compiled.
         log: Where the progress is written.
 
     Returns:
@@ -41,7 +41,7 @@ def choose_size(  # noqa: PLR0913
     for key in PREFERENCE:
         if key not in available:
             continue
-        run, _ = run_backend(bench, available[key], smallest, [1], 3, False, compile_mode, log=lambda _text: None)
+        run, _ = run_backend(bench, available[key], smallest, [1], 3, False, compiled, log=lambda _text: None)
         if run.status != "ok" or not run.measures:
             log(f"    {key} could not be timed to choose the size: {run.reason}")
             continue
@@ -49,7 +49,7 @@ def choose_size(  # noqa: PLR0913
         # threads (milliseconds), which has nothing to do with the work and would make every class look too slow.
         # The time with every thread is the one of one thread divided by their number (the best that can happen), so
         # a compiled implementation, which is fast, gets a big class.
-        seconds = run.measures[0].best / threads
+        seconds = run.measures[0].time() / threads
         base = bench.work(smallest)
         for size in reversed(CLASSES):
             if size in bench.classes and seconds * bench.work(bench.classes[size]) / base <= target:
