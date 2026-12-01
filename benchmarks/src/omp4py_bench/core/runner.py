@@ -51,7 +51,7 @@ def run_backend(  # noqa: PLR0913
     Returns:
         What happened, and the first result of the implementation if it is right.
     """
-    run = BackendRun(backend.key, backend.label)
+    run = BackendRun(backend.key, backend.display(), compiled=backend.compiled)
     if backend.key in bench.unsupported:
         run.status, run.reason = "unsupported", bench.unsupported[backend.key]
         return run, None
@@ -154,7 +154,9 @@ def run_benchmark(  # noqa: PLR0913
     reference: Any = None
     for backend in backends:
         if backend.reason:  # not installed here
-            result.backends.append(BackendRun(backend.key, backend.label, "unavailable", backend.reason))
+            result.backends.append(
+                BackendRun(backend.key, backend.display(), "unavailable", backend.reason, compiled=backend.compiled),
+            )
             continue
         run, first = run_backend(bench, backend, params, threads, repeats, verify, compile_mode, reference, timeout, log)
         result.backends.append(run)

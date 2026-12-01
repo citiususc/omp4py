@@ -52,6 +52,15 @@ class Backend:
         self.note = ""
         return True
 
+    @property
+    def compiled(self) -> bool:
+        """Whether the kernels of this implementation are compiled (only OMP4Py can be)."""
+        return False
+
+    def display(self) -> str:
+        """Give the name of the implementation with its mode, as the tables show it (`OMP4Py (C)`)."""
+        return self.label
+
     def set_threads(self, threads: int) -> None:
         """Set the number of threads that the next parallel region uses.
 
@@ -68,7 +77,14 @@ class _Seq(Backend):
 class _Omp4py(Backend):
     def __init__(self, key: str, label: str) -> None:
         super().__init__(key, label)
-        self.compiled = False
+        self._compiled = False
+
+    @property
+    def compiled(self) -> bool:  # noqa: D102
+        return self._compiled
+
+    def display(self) -> str:  # noqa: D102
+        return f"{self.label} ({'C' if self._compiled else 'py'})"
 
     def check(self, compile_mode: str = "no") -> bool:  # noqa: D102
         self.reason = ""
@@ -76,20 +92,20 @@ class _Omp4py(Backend):
         if importlib.util.find_spec("omp4py") is None:
             self.reason = "omp4py is not installed"
             return False
-        self.compiled = False
+        self._compiled = False
         if compile_mode == "yes":
             set_compile(True)  # noqa: FBT003
             noise = io.StringIO()  # Cython writes pages of messages when it cannot compile
             try:
                 with contextlib.redirect_stderr(noise), contextlib.redirect_stdout(noise):
                     importlib.import_module("omp4py_bench.core._probe")
-                self.compiled = True
+                self._compiled = True
             except Exception as error:  # noqa: BLE001  (a missing compiler can fail in many ways)
                 why = (str(error).strip() or noise.getvalue().strip()).splitlines()
                 why = why[-1][:100] if why else type(error).__name__
                 self.reason = f"cannot compile: {why}"
                 return False
-        set_compile(self.compiled)
+        set_compile(self._compiled)
         if getattr(sys, "_is_gil_enabled", lambda: True)():
             self.note = (self.note + "; " if self.note else "") + "the GIL is enabled: the threads do not run together"
         return True

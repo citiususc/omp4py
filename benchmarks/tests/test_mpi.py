@@ -45,4 +45,5 @@ def test_two_mpi_processes_with_openmp_threads_solve_the_system():
     assert run.returncode == 0, run.stdout + run.stderr
     assert "failed" not in run.stdout and "wrong result" not in run.stdout, run.stdout
     assert run.stdout.count("[jacobi-mpi]") == 1, "only the rank 0 prints"
-    assert "OMP4Py           2 threads" in run.stdout
+    assert "OMP4Py (py)" in run.stdout
+    assert " 2 threads" in run.stdout

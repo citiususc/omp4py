@@ -68,3 +68,4 @@ if "cython" not in sys.modules:
     from omp4py.core.imports import cython
 
     sys.modules["cython"] = cython
+    cython.cimports = sys.modules["cython.cimports"]  # ty: ignore[unresolved-attribute]

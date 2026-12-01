@@ -100,7 +100,7 @@ def work(job: dict[str, Any]) -> dict[str, Any]:  # noqa: C901, PLR0912
             out["first"] = summary
             reference = reference if reference is not None else summary
         out["measures"].append({"threads": count, "times": times, "value": bench.show(outcome), "error": problem})
-        print(f"    {backend.label:<14} {count:>3} threads  {min(times):9.3f} s   {bench.show(outcome)}", flush=True)
+        print(f"    {backend.display():<18} {count:>3} threads  {min(times):9.3f} s   {bench.show(outcome)}", flush=True)
     return out
 
 

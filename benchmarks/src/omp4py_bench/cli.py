@@ -87,7 +87,15 @@ def _parser() -> argparse.ArgumentParser:
 
     join = commands.add_parser("report", help="join result files (for example from PyOMP and from OMP4Py) in one table")
     join.add_argument("files", nargs="+", metavar="FILE", help="files written by `run --output`")
-    join.add_argument("--threads", type=int, help="number of threads of the table (default: the largest)")
+    join.add_argument("--threads", type=int, help="number of threads of the summary table (default: the largest)")
+    join.add_argument("--summary", action="store_true", help="print only the summary, not the table of every benchmark")
+    join.add_argument(
+        "--stat",
+        default="min",
+        choices=("min", "max", "mean", "average", "median"),
+        help="how the repetitions of a measure are reduced to one time: the shortest (`min`, the default), the longest, "
+        "the mean (`average`) or the median",
+    )
     return parser
 
 
@@ -143,7 +151,7 @@ def _info(args: argparse.Namespace) -> None:
     print(report.machine_header(info, machine.thread_counts(info["physical_cores"])))
     for backend in _backends(",".join(BACKENDS), args.compile):
         state = "yes" if not backend.reason else f"no: {backend.reason}"
-        print(f"  {backend.label:<14}{state}" + (f"   ({backend.note})" if backend.note else ""))
+        print(f"  {backend.display():<18}{state}" + (f"   ({backend.note})" if backend.note else ""))
 
 
 def _run(args: argparse.Namespace) -> None:
@@ -167,7 +175,7 @@ def _run(args: argparse.Namespace) -> None:
     print(report.machine_header(info, threads))
     for backend in backends:
         state = "ready" if not backend.reason else f"not available ({backend.reason})"
-        print(f"  {backend.label:<14}{state}" + (f"   note: {backend.note}" if backend.note else ""))
+        print(f"  {backend.display():<18}{state}" + (f"   note: {backend.note}" if backend.note else ""))
     if not any(b.parallel and not b.reason for b in backends):
         print("\nNo parallel implementation can run in this Python: only the sequential reference is available.")
 
@@ -211,6 +219,7 @@ def _run_one(
 
 
 def _report(args: argparse.Namespace) -> None:
+    stat = results.stat_name(args.stat)
     merged: dict[tuple[str, str, int], results.BenchmarkRun] = {}
     for path in args.files:
         info, runs = results.load(path)
@@ -223,16 +232,21 @@ def _report(args: argparse.Namespace) -> None:
             if target.params != run.params:
                 print(f"  warning: {run.name} class {run.size} has different parameters in {path}")
             for backend in run.backends:
-                known = target.backend(backend.backend)
+                known = target.backend(backend.column)
+                if known is not None and known.status == "ok" and backend.status == "ok":
+                    print(f"  warning: {run.name} class {run.size}: {backend.label} is in more than one file, "
+                          f"the first one is kept ({path} is ignored for it)")
                 if known is None or (known.status != "ok" and backend.status == "ok"):
                     if known is not None:
                         target.backends.remove(known)
                     target.backends.append(backend)
             target.threads = sorted({*target.threads, *run.threads})
-    order = list(BACKENDS)
     for run in merged.values():
-        run.backends.sort(key=lambda b: order.index(b.backend))
-    print(report.summary_table(list(merged.values()), args.threads))
+        run.backends.sort(key=report.order_key)
+        if not args.summary:
+            print(report.run_header(run))
+            print(report.benchmark_table(run, stat))
+    print(report.summary_table(list(merged.values()), args.threads, stat))
 
 
 def main(argv: list[str] | None = None) -> None:
