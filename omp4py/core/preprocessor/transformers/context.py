@@ -129,6 +129,8 @@ class Context:
         directives (dict[ast.With | ast.Expr, Directive]): Mapping of AST nodes with Open-MP parsed directives.
         active_constructs: dict[ast.AST, list[Construct]]: Mapping of AST nodes with active OpenMP constructs.
         used_constructs: dict[ast.AST, list[Construct]]: Mapping of AST nodes with used OpenMP constructs.
+        decorators_checked (bool): Whether the first definition (the one of the object that is processed) was
+            already seen by `find_decorator`; the nested ones that come after it are not that definition.
     """
 
     full_source: str
@@ -143,6 +145,7 @@ class Context:
     directives: dict[ast.With | ast.Expr, Directive] = field(init=False, default_factory=dict)
     active_constructs: dict[ast.AST, list[Construct]] = field(init=False, default_factory=dict)
     used_constructs: dict[ast.AST, list[Construct]] = field(init=False, default_factory=dict)
+    decorators_checked: bool = field(init=False, default=False)
 
     def __post_init__(self) -> None:
         """Initialize derived context state after construction.

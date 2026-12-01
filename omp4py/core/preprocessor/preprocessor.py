@@ -59,9 +59,10 @@ from pathlib import Path
 from types import CodeType
 
 from omp4py.core.imports.loader import OMP_FOLDER, load_extensions
-from omp4py.core.modifiers.engine import ModifierEngine
+from omp4py.core.modifiers.engine import ModifierEngine, insert_header
 from omp4py.core.preprocessor import obj2ast
-from omp4py.core.preprocessor.cbuild import cythonize
+from omp4py.core.preprocessor.cbuild import build
+from omp4py.core.preprocessor.header import make_header, source_key
 from omp4py.core.preprocessor.transformers import OmpTransformer
 
 if typing.TYPE_CHECKING:
@@ -89,6 +90,88 @@ def _with_filename(code: CodeType, filename: str) -> CodeType:
     return code.replace(co_filename=filename, co_consts=consts)
 
 
+def write_file(path: Path, text: str) -> bool:
+    """Write a file in UTF-8 without a process that reads it at the same time seeing half of it.
+
+    The text goes to a temporary file that is then moved, and an error (a folder that cannot be written, for example
+    when the package is installed as root) is not raised.
+
+    Args:
+        path (Path): The file.
+        text (str): Its content.
+
+    Returns:
+        bool: Whether the file was written.
+    """
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(text, encoding="utf-8")
+        tmp.replace(path)
+    except OSError:
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        return False
+    return True
+
+
+def runtime_import(opt: Options) -> ast.stmt:
+    """Build the statement that gives the generated code its `_omp`, the runtime.
+
+    When the code is compiled, or the `cython_import` modifier says that it will be (by the user, with Cython), it is
+    a `cimport`, so the calls to the runtime are C calls. It has to be written
+    `import cython.cimports.omp4py.runtime as _omp`: with `from cython.cimports.omp4py import runtime as _omp`, or with
+    the normal `from omp4py import runtime as _omp`, Cython (3.3) treats `_omp` as a Python object and every call of the
+    runtime is a search of an attribute.
+
+    Args:
+        opt (Options): Preprocessing options.
+
+    Returns:
+        ast.stmt: The `import` statement to put at the top of the generated code.
+    """
+    if opt.cython_code or opt.modifiers.get("cython_import"):
+        return ast.Import([ast.alias("cython.cimports.omp4py.runtime", "_omp")])
+    return ast.ImportFrom("omp4py", names=[ast.alias("runtime", "_omp")], level=0)
+
+
+def compile_object[T: Callable[..., typing.Any] | type](
+    arg: T, opt: Options, module: ast.Module, data: str, fullname: str,
+) -> T:
+    """Build the extension of an object (unless it is cached) and load it.
+
+    Args:
+        arg (T): Function or class to compile.
+        opt (Options): Preprocessing options, with `compile` enabled.
+        module (ast.Module): Module with the definition of the object.
+        data (str): Source text.
+        fullname (str): Name of the extension.
+
+    Returns:
+        T: The compiled object, or `arg` itself if the compiler is `None` (nothing is built).
+    """
+    name = arg.__name__
+    spec = PathFinder.find_spec(fullname, [opt.cache])
+
+    if spec is None or spec.cached or opt.ignore_cache:
+        result_module: ast.Module = process(module, data, opt, name)
+        insert_header(module, [runtime_import(opt)])
+        ast.fix_missing_locations(module)
+        build(fullname, opt.cache, result_module, opt)
+
+    if opt.compiler is None:  # nothing was built, so there is no extension to load: the function stays as it is
+        return arg
+
+    spec = typing.cast("ModuleSpec", PathFinder.find_spec(fullname, [opt.cache]))
+
+    ext_module = module_from_spec(spec)
+    ext_module.__dict__.update(sys.modules[arg.__module__].__dict__)
+    if spec.loader:
+        spec.loader.exec_module(ext_module)
+
+    return ext_module.__dict__[name]
+
+
 def process_object[T: Callable[..., typing.Any] | type](arg: T, opt: Options) -> T:
     """Preprocess a Python callable or class and return the transformed object.
 
@@ -104,42 +187,31 @@ def process_object[T: Callable[..., typing.Any] | type](arg: T, opt: Options) ->
     Returns:
         T: The transformed function or class.
     """
+    name: str = getattr(arg, "__name__", "<None>")
+    if name.startswith("<"):  # `<lambda>`
+        msg = "invalid function"
+        raise ValueError(msg)
+    if "." in getattr(arg, "__qualname__", name):  # `outer.<locals>.inner` or `Class.method`
+        msg = (
+            f"'{opt.alias}' cannot decorate a function that is inside another one or a method: "
+            "decorate the outer function, or the class"
+        )
+        raise SyntaxError(msg)
+
     opt.filename, data, module = obj2ast.from_object(arg)
-    module_globals: ModuleType = sys.modules[arg.__module__]
 
     from omp4py import __version__  # noqa: PLC0415 (the package imports this module)
 
-    # What decides the generated code: the source, the version of omp4py and the options that change it
-    key = f"{data}|{__version__}|{opt.pure}|{opt.alias}|{opt.device}|{sorted(opt.modifiers.items())}"
-    path_hash: str = hashlib.sha256(key.encode()).hexdigest()[:12]
-    name: str = getattr(arg, "__name__", "<None>")
-    if name.startswith("<"): # <None> y <lambda>
-        msg = "invalid function"
-        raise ValueError(msg)
-    fullname: str = f"p{path_hash}_{arg.__module__}_{name}"
+    # What decides the generated code (the source and the options), and the version of omp4py: this cache is temporary
+    path_hash: str = hashlib.sha256(f"{source_key(data, opt)}|{__version__}".encode()).hexdigest()[:12]
+    # The name of a compiled module cannot have dots: a function of a package (`pkg.mod`) would be searched as a
+    # sub-module, and the extension would not be found.
+    fullname: str = f"p{path_hash}_{arg.__module__.replace('.', '_')}_{name}"
     cache_dir = Path(opt.cache)
     cache_dir.mkdir(parents=True, exist_ok=True)
 
     if opt.compile:
-        spec = PathFinder.find_spec(fullname, [opt.cache])
-
-        if spec is None or spec.cached or opt.ignore_cache:
-            result_module: ast.Module = process(module, data, opt, name)
-            module.body.insert(
-                0,
-                ast.ImportFrom("cython.cimports.omp4py", names=[ast.alias("runtime", "_omp")], level=0),
-            )
-            ast.fix_missing_locations(module.body[0])
-            cythonize(fullname, str(cache_dir), result_module, opt)
-
-        spec = typing.cast("ModuleSpec", PathFinder.find_spec(fullname, [opt.cache]))
-
-        ext_module = module_from_spec(spec)
-        ext_module.__dict__.update(module_globals.__dict__)
-        if spec.loader:
-            spec.loader.exec_module(ext_module)
-
-        return ext_module.__dict__[name]
+        return compile_object(arg, opt, module, data, fullname)
 
     pyfile = (cache_dir / fullname).with_suffix(".py")
 
@@ -148,15 +220,9 @@ def process_object[T: Callable[..., typing.Any] | type](arg: T, opt: Options) ->
         return ast.fix_missing_locations(process(module, data, opt, name))
 
     if not pyfile.exists() or opt.ignore_cache:
-        tmp = pyfile.with_name(f"{pyfile.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-        try:  
-            tmp.write_text(ast.unparse(tree()))
-            os.replace(tmp, pyfile)  
-        except OSError:
-            with contextlib.suppress(OSError):
-                tmp.unlink(missing_ok=True)  
+        write_file(pyfile, ast.unparse(tree()))
 
-    def to_code(*_: object, **kwargs: int) -> CodeType: 
+    def to_code(*_: object, **kwargs: int) -> CodeType:
         return compile(tree(), opt.filename, "exec", dont_inherit=True, optimize=kwargs.get("_optimize", -1))
 
     # Python's loader keeps the code in the .pyc and checks the .pyc against the .py, the header is its business
@@ -167,13 +233,14 @@ def process_object[T: Callable[..., typing.Any] | type](arg: T, opt: Options) ->
     except (OSError, EOFError, ImportError, ValueError):
         codecache = to_code()
 
+    module_globals: ModuleType = sys.modules[arg.__module__]
     module_globals.__dict__["_omp"] = sys.modules["omp4py.runtime"]
     exec(codecache, module_globals.__dict__)  # noqa: S102
 
     return module_globals.__dict__[name]
 
 
-def process_source(data: str, filename: str, opt: Options) -> str:
+def process_source(data: str, filename: str, opt: Options, built: bool = False) -> str:
     """Preprocess Python source code and return the transformed result code.
 
     The source code is parsed into an abstract syntax tree and passed
@@ -184,9 +251,11 @@ def process_source(data: str, filename: str, opt: Options) -> str:
         filename (str): Filename associated with the source to store
                         the result if path is writable.
         opt (Options): Preprocessing options.
+        built (bool): Whether the module is processed when the package is built (`omp(py=...)`): its first line has no
+            key, as it will not change (see `header`).
 
     Returns:
-        ast.Module: Transformed module source code.
+        str: Transformed module source code, with its first line.
     """
     target = Path(filename)
     source: Path = target
@@ -195,18 +264,13 @@ def process_source(data: str, filename: str, opt: Options) -> str:
 
     opt.filename = str(source)
     module: ast.Module = process(ast.parse(data, opt.filename), data, opt)
-    module.body.insert(0, ast.ImportFrom("omp4py", names=[ast.alias("runtime", "_omp")], level=0))
-    ast.fix_missing_locations(module.body[0])
-    result_code = ast.unparse(module)
+    insert_header(module, [runtime_import(opt)])
+    ast.fix_missing_locations(module)
+    result_code = f"{make_header(data, opt, key=not built)}\n{ast.unparse(module)}"
 
-    try:
-        if not target.exists():
-            target.parent.mkdir(exist_ok=True)
-        with target.open("w") as f:
-            f.write(result_code)
-    except Exception:  # noqa: BLE001, S110
-        pass
-
+    # The folder of the package may not be writable (an installation as root): the code is still returned, and the
+    # loader uses it from memory
+    write_file(target, result_code)
     return result_code
 
 
@@ -224,7 +288,10 @@ def process_file(filename: str, opt: Options) -> str:
         str: Path to the generated transformed file.
     """
     omp_path = Path(filename).parent / OMP_FOLDER / Path(filename).name  # same as loader
-    process_source(Path(filename).read_text(), str(omp_path), opt)
+    process_source(Path(filename).read_text(encoding="utf-8"), str(omp_path), opt, built=True)
+    if not omp_path.is_file():  # `process_source` does not fail when it cannot write: here the file is the goal
+        msg = f"cannot write the processed file {omp_path}"
+        raise OSError(msg)
     return str(omp_path)
 
 

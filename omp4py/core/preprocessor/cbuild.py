@@ -20,6 +20,7 @@ system.
 from __future__ import annotations
 
 import ast
+import importlib
 import pathlib
 import shutil
 import sys
@@ -30,6 +31,52 @@ from omp4py.core.imports.extra import require_extra
 
 if typing.TYPE_CHECKING:
     from omp4py.core.options import Options
+
+__all__ = ["build", "compiler_function", "cythonize"]
+
+
+def compiler_function(path: str) -> typing.Callable[..., str]:
+    """Find the function that a `compiler` option names, written as `package.subpackage:function`.
+
+    Args:
+        path: The name, like the entry points of Python: the module, a colon, and the function (it can be dotted, for
+            an attribute of a class).
+
+    Returns:
+        Callable[..., str]: The function.
+
+    Raises:
+        ValueError: If the name has no module or no function.
+    """
+    module, colon, function = path.partition(":")
+    if not (module and colon and function):
+        msg = f"compiler {path!r} is not `cython` or `package.subpackage:function`"
+        raise ValueError(msg)
+    target = importlib.import_module(module)
+    for part in function.split("."):
+        target = getattr(target, part)
+    return target
+
+
+def build(name: str, output: str, module: ast.Module | str, opt: Options, inplace: bool = True) -> str | None:
+    """Build the extension of a transformed module with the compiler of the options.
+
+    Args:
+        name: Fully qualified module name of the extension.
+        output: Directory where the extension has to be left.
+        module: Transformed module, or the path of its source.
+        opt: Options; `opt.compiler` is `"cython"`, a function (`package.subpackage:function`) that is called with
+            these same arguments and returns the path of the extension, or `None`.
+        inplace: See `cythonize`.
+
+    Returns:
+        The path of the extension, or `None` if the compiler is `None` and nothing was built.
+    """
+    if opt.compiler is None:
+        return None
+    if opt.compiler.lower() == "cython":
+        return cythonize(name, output, module, opt, inplace)
+    return compiler_function(opt.compiler)(name, output, module, opt, inplace)
 
 
 def cythonize(name: str, output: str, module: ast.Module | str, opt: Options, inplace: bool = True) -> str:
@@ -91,6 +138,10 @@ def cythonize(name: str, output: str, module: ast.Module | str, opt: Options, in
     args["compiler_directives"] |= {"freethreading_compatible": True}
     args["compiler_directives"].setdefault("annotation_typing", True)
     args["compiler_directives"].setdefault("infer_types", True)
+
+    from Cython.Compiler import Options as CythonOptions  # noqa: PLC0415
+
+    CythonOptions.error_on_unknown_names = False
 
     with tempfile.TemporaryDirectory() as tmp:
         source = pathlib.Path(tmp)

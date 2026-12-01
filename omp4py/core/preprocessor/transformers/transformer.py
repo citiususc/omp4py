@@ -167,11 +167,13 @@ def transform(ctr: Construct, block: StructuredBlock | None, ctx: Context) -> li
 
 
 def find_decorator(ctx: Context, node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) -> None:
-    """Validate and remove the OpenMP decorator from a definition.
+    """Check the decorators of a definition and remove the OpenMP one.
 
-    This function ensures that the decorator associated with the OpenMP
-    alias is correctly positioned as the innermost decorator. If valid,
-    it is removed from the node to prevent further processing.
+    Only the first definition, the one of the object that `omp` processes, is decorated by `omp`: the closest decorator
+    to the `def` has to be the OpenMP one, which is removed with all the ones that are written above it (Python applies
+    those to what `omp` returns, so they must not be in the processed definition as well: they would be applied twice).
+    A definition that is nested in it is not checked, and the OpenMP decorator in it is an error: the decorated one
+    already processes everything that it contains.
 
     Args:
         ctx (Context): Active transformation context.
@@ -179,8 +181,15 @@ def find_decorator(ctx: Context, node: ast.FunctionDef | ast.AsyncFunctionDef | 
             Definition node to inspect.
 
     Raises:
-        SyntaxError: If the decorator order is invalid.
+        SyntaxError: If the OpenMP decorator is not the closest one (or its alias is not the name that is used), if it
+            is in a nested definition, or in a module that is processed as a whole (`omp(pkg=...)` or `omp(py=...)`),
+            where its directives are already processed.
     """
+    first = not ctx.decorators_checked
+    ctx.decorators_checked = True
+    alias = ctx.opt.alias
+    last = len(node.decorator_list) - 1
+
     child: ast.expr
     for i, child in enumerate(node.decorator_list):
         match child:
@@ -190,10 +199,30 @@ def find_decorator(ctx: Context, node: ast.FunctionDef | ast.AsyncFunctionDef | 
                 | ast.Call(ast.Name(id=ctx.opt.alias))
                 | ast.Call(ast.Attribute(attr=ctx.opt.alias))
             ):
-                if i != len(node.decorator_list) - 1:
-                    msg = f"Invalid decorator order: expected the '{ctx.opt.alias}' decorator to be the innermost."
+                if ctx.opt.is_module:
+                    msg = (
+                        f"Functions and classes cannot be decorated with '{alias}' when the whole module is "
+                        "processed (omp(pkg=...) or omp(py=...)): remove the decorator, the directives are processed"
+                    )
                     raise syntax_error_ctx(msg, Span.from_ast(child), ctx)
-                node.decorator_list.pop(i)
+                if not first:
+                    msg = (
+                        f"A function or class inside a decorated one cannot be decorated with '{alias}': "
+                        "the outer one already processes it"
+                    )
+                    raise syntax_error_ctx(msg, Span.from_ast(child), ctx)
+                if i != last:
+                    msg = f"Invalid decorator order: expected the '{alias}' decorator to be the innermost."
+                    raise syntax_error_ctx(msg, Span.from_ast(child), ctx)
+                node.decorator_list.clear()
+                return
+
+    if first and node.decorator_list and not ctx.opt.is_module:
+        msg = (
+            f"The closest decorator to the definition is not '{alias}': the decorator of omp4py has to be the "
+            'innermost, and the name that is used has to be its alias (create it with omp(alias="name"))'
+        )
+        raise syntax_error_ctx(msg, Span.from_ast(node.decorator_list[-1]), ctx)
 
 
 class OmpParser(ast.NodeVisitor):

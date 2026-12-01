@@ -29,7 +29,7 @@ from __future__ import annotations
 import ast
 import typing
 
-from omp4py.core.modifiers.engine import Modifier, modifier
+from omp4py.core.modifiers.engine import Modifier, insert_header, modifier
 
 if typing.TYPE_CHECKING:
     from omp4py.core.options import Options
@@ -72,7 +72,7 @@ class CythonTypes(Modifier, name="omp_cython_types", default=True):
             bool:
                 `True` if the modifier should run, otherwise `False`.
         """
-        return super().should_run(options) and options.compile and options.compiler.lower() == "cython"
+        return super().should_run(options) and options.cython_code
 
     def visit_Module(self, node: ast.Module) -> ast.Module:  # ruff: ignore[invalid-function-name]
         """Insert the required Cython import into the module.
@@ -94,7 +94,7 @@ class CythonTypes(Modifier, name="omp_cython_types", default=True):
         """
         cython = ast.Import([ast.alias("cython", "_omp_cython")])
         ast.fix_missing_locations(cython)
-        node.body.insert(0, cython)
+        insert_header(node, [cython])
         self.generic_visit(node)
         return node
 
