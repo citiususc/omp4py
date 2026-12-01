@@ -283,7 +283,8 @@ def parallel(
     ctx.push(task)
 
     master_bytecode: pyint = -1
-    if new_icvs.team_size > 1 and new_icvs.global_vars.tlbc_master and tlbc_get() == 0:  # the main thread runs it with a copy of its own
+    # the main thread runs it with a copy of its own
+    if new_icvs.team_size > 1 and new_icvs.global_vars.tlbc_master and tlbc_get() == 0:
         master_bytecode = tlbc_master()
         if master_bytecode > 0:
             tlbc_set(master_bytecode)

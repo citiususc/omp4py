@@ -275,7 +275,8 @@ def for_init(bounds: ForBounds, modifier: pyint, schedule: pyint, chunk: pyint, 
             chunk = 1
     if bounds.collapse == 1:
         bounds.count = bounds.rs[_r_start]
-        chunk *= bounds.rs[_r_step]  # the counter holds values of the loop variable: the chunk is a multiple of the step
+        # the counter holds values of the loop variable: the chunk is a multiple of the step
+        chunk *= bounds.rs[_r_step]
 
     bounds.step = chunk
     bounds.chunk = chunk
@@ -293,7 +294,8 @@ def for_init(bounds: ForBounds, modifier: pyint, schedule: pyint, chunk: pyint, 
         ordered_count: pyint = (bounds.rs[_r_start] if bounds.collapse == 1 else 0) * (-1 if chunk < 0 else 1)
         task.ordered = cython.cast(
             OrderedShared,
-            ctx.task.shared.get(OrderedShared) or ctx.task.shared.sync(OrderedShared.new(ordered_count, ctx.icvs.team_size)),
+            ctx.task.shared.get(OrderedShared)
+            or ctx.task.shared.sync(OrderedShared.new(ordered_count, ctx.icvs.team_size)),
         )
 
     ctx.push(task)
@@ -384,7 +386,7 @@ def for_last(bounds: ForBounds) -> bool:
         bool: True if current thread executed last available iteration .
     """
     if bounds.collapse > 1:
-        return bounds.end >= bounds.its 
+        return bounds.end >= bounds.its
 
     return bounds.end == bounds.rs[_r_stop] and bounds.end != bounds.init
 

@@ -182,6 +182,8 @@ def _epoch_at(team: Team, i: pyint) -> Epoch:
 _INITIAL_SIZE = 64
 _MIN_MAXIMUM = 256
 _PER_THREAD_MAXIMUM = 64
+_BARRIER_SPIN = 1000
+_BARRIER_BUSY = 50
 _SPIN_PASSIVE = 40
 _YIELD_PASSIVE = 10
 _SPIN_ACTIVE = 20000
@@ -452,6 +454,7 @@ class Team:
             bool: `True` if the barrier has ended. `False` if a task has been queued, and the thread has to execute
             tasks (see `epoch` and `finish`) until the barrier ends.
         """
+        spins: pyint = 0
         while True:
             event: Event = cython.cast(Event, self.event.get())  # before the checks, so a wake-up is not lost
             if self.gen.get() > number:
@@ -461,6 +464,11 @@ class Team:
             if last:
                 self.release()
                 return True
+            spins += 1
+            if spins <= _BARRIER_SPIN:  # the others are usually about to arrive: sleeping and waking up costs more
+                if spins > _BARRIER_BUSY:
+                    cpu_yield()
+                continue
             event.wait()
 
     def epoch(self, number: pyint) -> Epoch:

@@ -84,8 +84,9 @@ class TaskContext:
         The given task becomes the currently executing task. The previous
         task is stored so that execution can be resumed later via `pop()`.
         The task takes the number that the thread has in its team, which is
-        the one of the context. The task also becomes the owner of the mutexes that the thread acquires. Whoever starts the implicit task of a thread
-        in a new team has to set it in the context first.
+        the one of the context. The task also becomes the owner of the
+        mutexes that the thread acquires. Whoever starts the implicit task
+        of a thread in a new team has to set it in the context first.
 
         Args:
             task (Task): The task to switch to.

@@ -86,8 +86,10 @@ def taskwait() -> None:
     ctx: TaskContext = omp_ctx()
     task: Task = ctx.task
     children: AtomicInt | None = task.children
+    if children is None or children.get() == 0:  # before the team, which every thread shares (see `spawn`)
+        return
     team: Team | None = task.team
-    if children is None or team is None or children.get() == 0:
+    if team is None:
         return
     tid: pyint = ctx.thread_num
     active: bool = ctx.icvs.device_vars.wait_policy_active

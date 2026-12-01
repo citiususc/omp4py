@@ -75,11 +75,12 @@ class Task:
 
     Attributes:
         _return_to (Task | None): Previous task to restore after execution.
-        depth (pyint): Number of tasks of OpenMP that contain this one (0 for the first task of a thread). The tasks of a
-            worksharing construct have the depth of the task that contains them. A task that waits uses it to know whether
-            another task can descend from it (see `ExplicitTask.descends_from`).
-        children_base (pyint): Mark of the queue of the thread when the first child was created: the tasks that the thread
-            queues from then on, while this task runs in it, are descendants of this task (see `Team.pop_above`).
+        depth (pyint): Number of tasks of OpenMP that contain this one (0 for the first task of a thread). The tasks
+            of a worksharing construct have the depth of the task that contains them. A task that waits uses it to
+            know whether another task can descend from it (see `ExplicitTask.descends_from`).
+        children_base (pyint): Mark of the queue of the thread when the first child was created: the tasks that the
+            thread queues from then on, while this task runs in it, are descendants of this task (see
+            `Team.pop_above`).
         group (TaskGroup | None): Innermost `taskgroup` region that the task is executing, if any. The tasks that it
             creates belong to it.
         children (AtomicInt | None): Number of tasks created by this task that have not finished. It is created when
@@ -118,7 +119,8 @@ class Task:
             shared (SharedContext): Shared execution context.
             env (ICVRef): Reference to the internal control variables.
             team (Team | None): Team of the task.
-            parent (Task | None): Task that is executing when this one is created, `None` for the first task of a thread.
+            parent (Task | None): Task that is executing when this one is created, `None` for the first task of a
+                thread.
         """
         self._return_to = None
         self.group = None if parent is None else parent.group

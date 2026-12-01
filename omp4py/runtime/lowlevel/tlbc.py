@@ -13,8 +13,9 @@ definition of the thread state of CPython, for any 3.14 or 3.15 free-threaded bu
 - `tlbc_master` gives the index for the main thread: the first call creates a thread state that no thread runs, which
   holds the index (CPython only keeps the copies of the indices of live thread states).
 
-In pure Python mode there is no way to do it safely, so the functions do nothing and give -1, the same as the compiled
-ones in the interpreters that have no copies of the bytecode (the GIL builds and the versions before 3.14 or after 3.15).
+In pure Python mode there is no way to do it safely, so the functions do nothing and give -1, the same as the
+compiled ones in the interpreters that have no copies of the bytecode (the GIL builds and the versions before 3.14 or
+after 3.15).
 """
 
 from __future__ import annotations
