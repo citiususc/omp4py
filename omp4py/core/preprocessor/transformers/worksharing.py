@@ -126,7 +126,7 @@ def _(ctr: For, block: StructuredBlock | None, ctx: Context) -> list[ast.stmt]: 
     for_next: ast.stmt = ctr.span.to_ast(for_while := ast.While(for_nextc := ast.Call(runtime_ast(for_next)), [block]))
     for_last: ast.If = ctr.span.to_ast(ast.If(ast.Call(runtime_ast("for_last"), [ast.Name(bounds_name)])))
     for_end: ast.stmt = ctr.span.to_ast(ast.Expr(for_endc := ast.Call(runtime_ast("for_end"))))
-    body = [bounds_create, bounds_assign, for_init, for_next, for_end]
+    body = [bounds_create, bounds_assign, for_init, for_next]
 
     # bounds, modifier, kind, chunk, ordered
     for_initc.args.append(ast.Name(bounds_name))
@@ -177,7 +177,7 @@ def _(ctr: For, block: StructuredBlock | None, ctx: Context) -> list[ast.stmt]: 
                 for_last.body.append(
                     scope.span.to_ast(ast.Assign([ast.Name(s.old_name, ast.Store())], ast.Name(s.scope_name))),
                 )
-    if not for_last.body: 
+    if not for_last.body:
         for_last.body.append(ast.Pass())
 
     # ForBounds-> init, end, rs = [start (0), stop (+1), step(+2), mod(+3), N/A, N/A]
@@ -242,6 +242,7 @@ def _(ctr: For, block: StructuredBlock | None, ctx: Context) -> list[ast.stmt]: 
             case _:
                 pass
 
+    body.append(for_end)
     return fix_body_locations(body)
 
 
@@ -457,7 +458,7 @@ def _(ctr: Sections, block: StructuredBlock | None, ctx: Context) -> list[ast.st
     sec_next: ast.stmt = ctr.span.to_ast(sec_loop := ast.While(sec_nextc := ast.Call(runtime_ast("sections_next"))))
     sec_end: ast.stmt = ctr.span.to_ast(ast.Expr(sec_endc := ast.Call(runtime_ast("sections_end"))))
 
-    body = [sec_id_ann, sec_init, sec_next, sec_end]
+    body = [sec_id_ann, sec_init, sec_next]
 
     sec_initc.args.append(ast.Constant(len(sections_list)))
     sec_loop.test = ast.NamedExpr(ast.Name(sec_id, ast.Store()), sec_nextc)
@@ -506,6 +507,7 @@ def _(ctr: Sections, block: StructuredBlock | None, ctx: Context) -> list[ast.st
     for section in sections_list:
         section.body.append(ctr.span.to_ast(ast.Continue()))
 
+    body.append(sec_end)
     return fix_body_locations(body)
 
 
