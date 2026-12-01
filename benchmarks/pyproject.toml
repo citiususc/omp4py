@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=78"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "omp4py-bench"
+version = "1.0"
+description = "Benchmarks for OpenMP in Python: OMP4Py (with and without types) and PyOMP"
+license = "GPL-3.0-only"
+authors = [
+    { name = "César Pomar", email = "cesaralfredo.pineiro@usc.es" },
+    { name = "Juan C. Pichel", email = "juancarlos.pichel@usc.es" },
+]
+readme = "README.md"
+# OMP4Py needs Python 3.13 or later (free-threaded for real parallelism) and PyOMP runs on 3.13 and 3.14. The backends
+# are optional: the benchmarks run the implementations that are installed (the sequential reference is always there).
+# `mpi4py` (it needs an MPI library) is only for the benchmark that combines MPI and OpenMP, so the normal tests do not.
+requires-python = ">=3.13"
+dependencies = [
+    "numpy>=1.26",
+    "networkx>=3.3",  # the `graphc` benchmark
+    "psutil>=6",  # the number of physical cores
+]
+
+[project.optional-dependencies]
+omp4py = ["omp4py[all]"]
+pyomp = ["pyomp"]
+mpi = ["mpi4py>=4.0"]
+
+[dependency-groups]
+test = ["pytest>=8"]
+
+[project.scripts]
+omp4py-bench = "omp4py_bench.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
