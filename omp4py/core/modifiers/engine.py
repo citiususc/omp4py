@@ -22,7 +22,7 @@ import typing
 if typing.TYPE_CHECKING:
     from omp4py.core.options import Options
 
-__all__ = ["Modifier", "ModifierEngine", "modifier"]
+__all__ = ["Modifier", "ModifierEngine", "insert_header", "modifier"]
 
 MODIFIERS: dict[str, type[Modifier]] = {}
 
@@ -227,3 +227,22 @@ class Modifier(ast.NodeTransformer):
                 AST module to transform.
         """
         self.visit(node)
+
+
+def insert_header(module: ast.Module, statements: typing.Iterable[ast.stmt]) -> None:
+    """Insert statements at the top of a module, after its docstring and its `from __future__` imports.
+
+    Those have to be the first statements of a module, so the imports that a transformation adds (`cimport`
+    statements, the import of the runtime) go after them.
+
+    Args:
+        module: Module to change.
+        statements: Statements to insert, in order.
+    """
+    body = module.body
+    index = 0
+    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+        index = 1 if isinstance(body[0].value.value, str) else 0
+    while index < len(body) and isinstance(body[index], ast.ImportFrom) and body[index].module == "__future__":
+        index += 1
+    body[index:index] = statements

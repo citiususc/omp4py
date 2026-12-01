@@ -76,8 +76,11 @@ class OmpKwargs(TypedDict, total=False):
         device (str):
             Default target device identifier used during transformation.
 
-        compiler (str):
-            Compiler backend used when `compile` is enabled.
+        compiler (str | None):
+            Compiler used when `compile` is enabled: `"cython"` (the default),
+            a function written as `"package.subpackage:function"` that builds
+            the extension, or `None` to prepare the code as for compiling
+            without calling any compiler (see `Options`).
 
         parsers (list[str]):
             Alternative parsers that extend directive syntax beyond the scope
@@ -108,7 +111,7 @@ class OmpKwargs(TypedDict, total=False):
     ignore_cache: bool
     modifiers: dict[str, bool]
     device: str
-    compiler: str
+    compiler: str | None
     parsers: list[str]
     compiler_args: dict[str, Any]
     modifiers_args: dict[str, Any]
@@ -412,7 +415,7 @@ class OmpType:
             return process_file(py, Options(is_module=True, **self.__args))  # ty:ignore[unknown-argument]
 
         if pkg is not None:
-            set_omp_package(pkg, Options(**self.__args)) # ty:ignore[unknown-argument]
+            set_omp_package(pkg, Options(is_module=True, **self.__args))  # ty:ignore[unknown-argument]
             return
 
         if value is not None:

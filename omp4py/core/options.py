@@ -93,7 +93,10 @@ class Options:
 
         is_module (bool):
             Indicates whether the transformation is being applied to a full
-            module (`True`) or to a smaller unit such as a function or class.
+            module (`True`: `omp(pkg=...)` and `omp(py=...)`) or to a smaller
+            unit such as a function or class (`False`). In a full module the
+            decorator `@omp` is an error, as its directives are already
+            processed.
 
         filename (str): Filename of the source module.
 
@@ -120,8 +123,19 @@ class Options:
         device (str):
             Default target device identifier used during transformation.
 
-        compiler (str):
-            Compiler backend used when `compile` is enabled (e.g., `"cython"`).
+        compiler (str | None):
+            Compiler used when `compile` is enabled. `"cython"` (the default)
+            builds the extension with Cython. Any other string is
+            `"package.subpackage:function"`, like the entry points of Python:
+            the function is imported and called instead of Cython, as
+            `function(name, output, module, opt, inplace)`, where `module` is
+            the transformed `ast.Module` (or the path of a source file),
+            `output` the directory where the extension has to be left, and it
+            returns the path of the extension. `None` makes the whole system
+            behave as if the code were going to be compiled (the same
+            transformation and `cimport` statements), but no function is
+            called and nothing is built: it is for generating the code and
+            compiling it somewhere else.
 
         parsers (list[str]):
             Alternative parsers that extend directive syntax beyond the scope
@@ -154,9 +168,20 @@ class Options:
     ignore_cache: bool = environ_bool("OMP4PY_IGNORE_CACHE", default=False)
     modifiers: dict[str, bool] = field(default_factory=dict)
     device: str = "omp"
-    compiler: str = "cython"
+    compiler: str | None = "cython"
     parsers: list[str] = field(default_factory=list)
     compiler_args: dict[str, Any] = field(default_factory=dict)
     modifiers_args: dict[str, Any] = field(default_factory=dict)
     dump: str | bool = environ_bool("OMP4PY_DUMP", default=False)
     debug: bool = environ_bool("OMP4PY_DEBUG", default=False)
+
+    @property
+    def cython_code(self) -> bool:
+        """Tell whether the generated code has to be the one that Cython compiles.
+
+        That is the code with `cimport` statements and `cython` types.
+
+        It is for `compile=True` with the `"cython"` compiler, and with `None`, that does not compile but leaves the
+        code ready for Cython. A compiler that is a function gets plain Python code.
+        """
+        return self.compile and (self.compiler is None or self.compiler.lower() == "cython")
