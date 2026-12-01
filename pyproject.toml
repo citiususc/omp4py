@@ -55,7 +55,7 @@ testpaths = ["test"]
 [tool.coverage.run]
 branch = true
 patch = ["subprocess"]
-include = ["omp4py/*"]
+source_pkgs = ["omp4py"]
 
 [tool.coverage.html]
 directory = "coverage_html_report"
