@@ -119,6 +119,7 @@ class Tree:
 
 @pytest.mark.parametrize("threads", [2, 4, 8])
 def test_a_waiting_thread_starts_only_descendants_and_the_children_are_finished(threads):
+    """Tied-task rule: a waiting thread starts only descendants of its task, and each task runs once."""
     f = omp_function(SOURCE, threads=threads)
     for seed in range(40):
         spec = Spec(random.Random(seed), 4)

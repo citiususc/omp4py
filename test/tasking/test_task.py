@@ -69,6 +69,7 @@ def test_the_tasks_of_a_team_are_finished_at_a_barrier(threads):
 
 @pytest.mark.parametrize("threads", [2, 4])
 def test_every_thread_can_create_tasks(threads):
+    """Every thread of the team can create tasks, and all of them are executed exactly once."""
     f = omp_function(
         """
         @omp
@@ -91,6 +92,7 @@ def test_every_thread_can_create_tasks(threads):
 
 
 def test_a_task_created_outside_a_parallel_region_is_executed_at_once():
+    """Outside a parallel region the task is undeferred: the initial thread runs it before going on."""
     f = omp_function(
         """
         def f(out):
@@ -133,6 +135,7 @@ def test_a_task_can_create_tasks(threads):
 
 
 def test_the_regions_one_after_another_are_independent():
+    """Consecutive parallel regions with tasks do not leave state behind that alters the next region."""
     f = omp_function(COUNT, threads=3)
     for _ in range(3):
         counts = [0] * 30
@@ -164,6 +167,7 @@ def test_the_variables_of_the_enclosing_function_are_shared(threads):
 
 @pytest.mark.parametrize("clause", ["", "shared(result)"])
 def test_shared_may_be_written_in_the_clause(clause):
+    """An explicit shared clause is accepted and behaves like the default, so the task writes the original."""
     f = omp_function(
         """
         def f():
@@ -181,6 +185,7 @@ def test_shared_may_be_written_in_the_clause(clause):
 
 
 def test_a_private_variable_of_a_task_is_not_the_original():
+    """A private variable is a new copy per task, so assigning it leaves the original unchanged."""
     f = omp_function(
         """
         def f():
@@ -199,6 +204,7 @@ def test_a_private_variable_of_a_task_is_not_the_original():
 
 
 def test_a_firstprivate_variable_starts_with_the_value_of_the_original():
+    """A firstprivate variable is initialised from the original; writes to it do not reach the original."""
     f = omp_function(
         """
         def f():
@@ -217,6 +223,7 @@ def test_a_firstprivate_variable_starts_with_the_value_of_the_original():
 
 
 def test_a_firstprivate_variable_is_copied_when_the_task_is_created():
+    """The firstprivate copy is taken at task creation, so later changes by the creator do not show."""
     f = omp_function(
         """
         def f():
@@ -255,6 +262,7 @@ def test_the_variable_of_a_loop_that_creates_tasks_is_firstprivate_in_the_task()
 
 @pytest.mark.parametrize("threads", TEAM_SIZES)
 def test_the_variable_of_a_worksharing_loop_is_firstprivate_in_the_task(threads):
+    """A variable the task only reads is firstprivate by default, so each task sees its own iteration."""
     f = omp_function(
         """
         def f(n):
@@ -274,6 +282,7 @@ def test_the_variable_of_a_worksharing_loop_is_firstprivate_in_the_task(threads)
 
 
 def test_a_variable_of_a_private_clause_that_the_task_reads_is_firstprivate():
+    """A variable private in the enclosing region is firstprivate in a task that reads it, by default."""
     f = omp_function(
         """
         def f():
@@ -293,6 +302,7 @@ def test_a_variable_of_a_private_clause_that_the_task_reads_is_firstprivate():
 
 
 def test_a_task_inside_a_task_gets_the_value_of_the_firstprivate_variable_of_the_first():
+    """A nested task copies the value held by the enclosing task, not later values of the outer creator."""
     f = omp_function(
         """
         def f():
@@ -446,6 +456,7 @@ def test_a_variable_that_the_task_assigns_is_not_copied_implicitly():
 
 @pytest.mark.parametrize("threads", TEAM_SIZES)
 def test_a_task_with_a_false_if_is_executed_at_once_by_the_creating_thread(threads):
+    """A false if clause makes the task undeferred: the creating thread runs it before continuing."""
     f = omp_function(
         """
         def f(out):
@@ -517,6 +528,7 @@ def test_the_descendants_of_a_final_task_are_executed_at_once_by_the_thread_of_t
 
 
 def test_a_task_with_a_false_final_is_not_final():
+    """With final(False) the task is not a final task, so omp_in_final() returns False inside it."""
     f = omp_function(
         """
         def f(out):
@@ -534,6 +546,7 @@ def test_a_task_with_a_false_final_is_not_final():
 
 @pytest.mark.parametrize("clause", ["priority(0)", "priority(5)", "untied", "mergeable", "priority(3) untied mergeable"])
 def test_the_clauses_that_do_not_change_the_result_are_accepted(clause):
+    """Priority, untied and mergeable are hints the runtime may ignore, so the result is unchanged."""
     f = omp_function(
         """
         def f():
@@ -556,6 +569,7 @@ def test_the_clauses_that_do_not_change_the_result_are_accepted(clause):
 
 
 def test_the_depend_clause_is_not_implemented():
+    """The depend clause is not supported, so it is rejected with a clear error instead of being ignored."""
     with pytest.raises(SyntaxError, match="depend"):
         omp_function(
             """
@@ -570,6 +584,7 @@ def test_the_depend_clause_is_not_implemented():
 
 
 def test_a_task_needs_a_block():
+    """The task construct applies to a structured block, so the call form without a with block is rejected."""
     with pytest.raises(SyntaxError, match="block"):
         omp_function(
             """
@@ -581,6 +596,7 @@ def test_a_task_needs_a_block():
 
 
 def test_the_block_of_a_task_cannot_return():
+    """A structured block cannot be left with return, because the task runs apart from its creator."""
     with pytest.raises(SyntaxError):
         omp_function(
             """

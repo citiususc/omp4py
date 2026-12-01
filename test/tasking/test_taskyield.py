@@ -14,6 +14,7 @@ TEAM_SIZES = [1, 2, 4]
 
 
 def test_taskyield_outside_a_parallel_region_returns():
+    """A taskyield is only a scheduling point, so outside a parallel region it returns without effect."""
     f = omp_function(
         """
         def f(out):
@@ -28,6 +29,7 @@ def test_taskyield_outside_a_parallel_region_returns():
 
 @pytest.mark.parametrize("threads", TEAM_SIZES)
 def test_taskyield_without_tasks_returns(threads):
+    """A taskyield with no pending tasks returns at once, so it cannot block any thread of the team."""
     f = omp_function(
         """
         def f(out):
@@ -69,6 +71,7 @@ def test_a_task_that_waits_with_taskyield_for_a_child_goes_on(threads):
 
 @pytest.mark.parametrize("threads", [2, 4])
 def test_the_tasks_that_wait_for_a_lock_with_taskyield_all_finish(threads):
+    """Tasks that spin on a lock with taskyield let each other run, so all finish without deadlock."""
     f = omp_function(
         """
         def f(n):

@@ -15,13 +15,14 @@ import atexit
 import contextlib
 import hashlib
 import importlib.util
+import re
 import shutil
 import string
 import sys
 import tempfile
 import textwrap
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from pathlib import Path
 from typing import Any
 
@@ -38,8 +39,8 @@ atexit.register(shutil.rmtree, _directory, ignore_errors=True)
 def omp_function(source: str, **fields: object) -> Callable[..., Any]:
     """Create the function `f` defined in `source` and process it with omp4py.
 
-    The text is dedented and every `$name` is replaced with `fields["name"]`. The function is processed here,
-    so a `SyntaxError` of the preprocessor is raised by this call.
+    The text is dedented and every `$name` is replaced with `fields["name"]`. `f` is decorated with `@omp`, which
+    processes it when the module is created, so a `SyntaxError` of the preprocessor is raised by this call.
 
     Args:
         source: Code that defines a function called `f`. `from omp4py import *` is already imported.
@@ -49,6 +50,10 @@ def omp_function(source: str, **fields: object) -> Callable[..., Any]:
         The function `f`, processed by omp4py.
     """
     code = string.Template(textwrap.dedent(source)).substitute(fields)
+    code, count = re.subn(r"^((?:async )?def f\()", r"@omp\n\1", code.strip(), count=1, flags=re.MULTILINE)
+    if not count:
+        msg = "the code has to define a function `f`"
+        raise ValueError(msg)
     name = "omp_test_" + hashlib.sha1(code.encode()).hexdigest()[:16]
     path = _directory / f"{name}.py"
     if not path.exists():
@@ -58,11 +63,11 @@ def omp_function(source: str, **fields: object) -> Callable[..., Any]:
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     spec.loader.exec_module(module)
-    return omp(module.f)
+    return module.f
 
 
 @contextlib.contextmanager
-def raises_in_the_team(exception: type[BaseException]) -> Iterator[None]:
+def raises_in_the_team(exception: type[BaseException]) -> Generator[None]:
     """Check that a parallel region raises `exception` when every thread of the team raises it.
 
     The master thread raises it to the caller, but the other threads of the team have nobody to raise it to, and it

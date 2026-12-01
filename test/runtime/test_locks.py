@@ -70,6 +70,7 @@ def nestable():
 
 
 def test_a_lock_is_set_and_unset():
+    """A simple lock can be set and unset repeatedly by the same task."""
     lock = simple()
     omp_set_lock(lock)
     omp_unset_lock(lock)
@@ -78,12 +79,14 @@ def test_a_lock_is_set_and_unset():
 
 
 def test_omp_test_lock_sets_a_lock_that_is_available():
+    """omp_test_lock returns true and leaves the lock set when it was available."""
     lock = simple()
     assert omp_test_lock(lock) is True
     omp_unset_lock(lock)
 
 
 def test_omp_test_lock_does_not_wait_for_a_lock_that_is_set():
+    """omp_test_lock returns false at once if another task holds the lock, and true after it is unset."""
     lock = simple()
     omp_set_lock(lock)
     assert in_another_thread(lambda: omp_test_lock(lock)) is False
@@ -92,6 +95,7 @@ def test_omp_test_lock_does_not_wait_for_a_lock_that_is_set():
 
 
 def test_omp_set_lock_waits_until_the_lock_is_unset():
+    """omp_set_lock blocks while another task holds the lock and proceeds once it is unset."""
     lock = simple()
     omp_set_lock(lock)
     waiting, got_it = threading.Event(), threading.Event()
@@ -111,6 +115,7 @@ def test_omp_set_lock_waits_until_the_lock_is_unset():
 
 
 def test_a_lock_gives_mutual_exclusion():
+    """A read-modify-write on a shared counter under a simple lock loses no updates."""
     lock = simple()
     counter = [0]
 
@@ -131,6 +136,7 @@ def test_a_lock_gives_mutual_exclusion():
 
 
 def test_the_locks_are_independent():
+    """Holding one lock does not affect the availability of another lock."""
     first, second = simple(), simple()
     omp_set_lock(first)
     assert omp_test_lock(second) is True
@@ -139,6 +145,7 @@ def test_the_locks_are_independent():
 
 
 def test_a_lock_can_be_destroyed_and_initialized_again():
+    """After omp_destroy_lock the same variable can be initialized and used again."""
     lock = simple()
     omp_destroy_lock(lock)
     omp_init_lock(lock)
@@ -149,6 +156,7 @@ def test_a_lock_can_be_destroyed_and_initialized_again():
 
 @pytest.mark.parametrize("hint", [*HINTS, HINTS[1] | HINTS[3], 64])
 def test_a_lock_that_is_initialized_with_a_hint_is_a_lock(hint):
+    """Any hint, even an unknown one, is only advice: the lock still gives exclusion between tasks."""
     lock = omp_lock_t()
     omp_init_lock_with_hint(lock, hint)
     assert omp_test_lock(lock) is True
@@ -158,16 +166,19 @@ def test_a_lock_that_is_initialized_with_a_hint_is_a_lock(hint):
 
 
 def test_the_hints_that_the_standard_defines():
+    """The omp_lock_hint_* constants have the values 0, 1, 2, 4 and 8 of the standard."""
     assert HINTS == [0, 1, 2, 4, 8]
 
 
 @pytest.mark.parametrize("routine", [omp_set_lock, omp_unset_lock, omp_test_lock])
 def test_a_lock_that_is_not_initialized_cannot_be_used(routine):
+    """Using a lock that was never initialized raises RuntimeError instead of misbehaving."""
     with pytest.raises(RuntimeError):
         routine(omp_lock_t())
 
 
 def test_a_lock_that_was_destroyed_cannot_be_used():
+    """Using a lock after omp_destroy_lock and before a new init raises RuntimeError."""
     lock = simple()
     omp_destroy_lock(lock)
     with pytest.raises(RuntimeError):
@@ -175,12 +186,14 @@ def test_a_lock_that_was_destroyed_cannot_be_used():
 
 
 def test_a_lock_that_is_not_set_cannot_be_unset():
+    """Unsetting a lock that is not set is not conforming and raises RuntimeError."""
     lock = simple()
     with pytest.raises(RuntimeError):
         omp_unset_lock(lock)
 
 
 def test_a_lock_protects_a_block_of_the_parallel_region():
+    """A simple lock shared by the threads of a parallel region makes a counter update atomic."""
     f = omp_function(
         """
         def f(counter):
@@ -204,6 +217,7 @@ def test_a_lock_protects_a_block_of_the_parallel_region():
 
 
 def test_omp_test_nest_lock_returns_the_nesting_count():
+    """omp_test_nest_lock returns the new nesting count, and counts mix with omp_set_nest_lock."""
     lock = nestable()
     assert [omp_test_nest_lock(lock), omp_test_nest_lock(lock), omp_test_nest_lock(lock)] == [1, 2, 3]
     omp_set_nest_lock(lock)
@@ -213,6 +227,7 @@ def test_omp_test_nest_lock_returns_the_nesting_count():
 
 
 def test_a_thread_that_owns_a_nestable_lock_can_set_it_again():
+    """The owner of a nestable lock can set it again without blocking, and unsets it as often."""
     lock = nestable()
     omp_set_nest_lock(lock)
     omp_set_nest_lock(lock)
@@ -221,6 +236,7 @@ def test_a_thread_that_owns_a_nestable_lock_can_set_it_again():
 
 
 def test_the_other_threads_cannot_set_a_nestable_lock_until_it_is_unset_as_many_times_as_it_was_set():
+    """A nestable lock stays unavailable to other tasks until its count returns to zero."""
     lock = nestable()
     omp_set_nest_lock(lock)
     omp_set_nest_lock(lock)
@@ -238,6 +254,7 @@ def test_the_other_threads_cannot_set_a_nestable_lock_until_it_is_unset_as_many_
 
 
 def test_omp_set_nest_lock_waits_until_the_lock_is_unset():
+    """omp_set_nest_lock blocks while another task owns the lock and proceeds once it is released."""
     lock = nestable()
     omp_set_nest_lock(lock)
     waiting, got_it = threading.Event(), threading.Event()
@@ -257,6 +274,7 @@ def test_omp_set_nest_lock_waits_until_the_lock_is_unset():
 
 
 def test_a_nestable_lock_gives_mutual_exclusion():
+    """A counter update under a doubly set nestable lock loses no updates between threads."""
     lock = nestable()
     counter = [0]
 
@@ -279,6 +297,7 @@ def test_a_nestable_lock_gives_mutual_exclusion():
 
 
 def test_a_thread_that_does_not_own_a_nestable_lock_cannot_unset_it():
+    """Unsetting a nestable lock owned by another task raises RuntimeError and the owner keeps it."""
     lock = nestable()
     omp_set_nest_lock(lock)
 
@@ -296,17 +315,20 @@ def test_a_thread_that_does_not_own_a_nestable_lock_cannot_unset_it():
 
 
 def test_a_nestable_lock_that_is_not_set_cannot_be_unset():
+    """Unsetting a nestable lock whose count is zero is not conforming and raises RuntimeError."""
     with pytest.raises(RuntimeError):
         omp_unset_nest_lock(nestable())
 
 
 @pytest.mark.parametrize("routine", [omp_set_nest_lock, omp_unset_nest_lock, omp_test_nest_lock])
 def test_a_nestable_lock_that_is_not_initialized_cannot_be_used(routine):
+    """Using a nestable lock that was never initialized raises RuntimeError."""
     with pytest.raises(RuntimeError):
         routine(omp_nest_lock_t())
 
 
 def test_a_nestable_lock_can_be_destroyed_and_initialized_again():
+    """A destroyed nestable lock is unusable until re-initialized, and then its count starts from zero."""
     lock = nestable()
     omp_destroy_nest_lock(lock)
     with pytest.raises(RuntimeError):
@@ -319,6 +341,7 @@ def test_a_nestable_lock_can_be_destroyed_and_initialized_again():
 
 @pytest.mark.parametrize("hint", [*HINTS, 64])
 def test_a_nestable_lock_that_is_initialized_with_a_hint_is_a_nestable_lock(hint):
+    """Any hint, even an unknown one, still gives a nestable lock that counts and excludes other tasks."""
     lock = omp_nest_lock_t()
     omp_init_nest_lock_with_hint(lock, hint)
     assert [omp_test_nest_lock(lock), omp_test_nest_lock(lock)] == [1, 2]
@@ -329,6 +352,7 @@ def test_a_nestable_lock_that_is_initialized_with_a_hint_is_a_nestable_lock(hint
 
 
 def test_a_nestable_lock_is_used_by_a_recursive_function_in_the_parallel_region():
+    """A nestable lock lets a recursive function re-set it inside a region, and updates are not lost."""
     f = omp_function(
         """
         def f(counter):
@@ -358,6 +382,7 @@ def test_a_nestable_lock_is_used_by_a_recursive_function_in_the_parallel_region(
 
 
 def test_a_simple_lock_that_one_thread_sets_cannot_be_unset_by_another():
+    """Another task that unsets a held simple lock gets RuntimeError and the lock stays set."""
     lock = simple()
     omp_set_lock(lock)
 
@@ -375,6 +400,7 @@ def test_a_simple_lock_that_one_thread_sets_cannot_be_unset_by_another():
 
 
 def test_many_threads_that_unset_a_lock_that_they_do_not_own_all_get_an_error():
+    """Concurrent non-owners unsetting a held lock all fail and none of them releases it."""
     lock = simple()
     omp_set_lock(lock)
     start = threading.Barrier(8, timeout=TIMEOUT)
@@ -399,6 +425,7 @@ def test_many_threads_that_unset_a_lock_that_they_do_not_own_all_get_an_error():
 
 
 def test_a_task_that_sets_a_simple_lock_that_it_owns_gets_an_error_and_does_not_wait_for_ever():
+    """Setting a simple lock twice would deadlock, so the second set raises RuntimeError instead."""
     lock = simple()
     omp_set_lock(lock)
     with pytest.raises(RuntimeError):
@@ -407,6 +434,7 @@ def test_a_task_that_sets_a_simple_lock_that_it_owns_gets_an_error_and_does_not_
 
 
 def test_omp_test_lock_is_false_for_the_task_that_owns_the_lock():
+    """A simple lock is not reentrant: omp_test_lock returns false even for the task that owns it."""
     lock = simple()
     omp_set_lock(lock)
     assert omp_test_lock(lock) is False
@@ -414,6 +442,7 @@ def test_omp_test_lock_is_false_for_the_task_that_owns_the_lock():
 
 
 def test_a_nestable_lock_that_one_thread_sets_cannot_be_unset_by_another_and_keeps_its_count():
+    """A failed unset by a non-owner does not change the nesting count of the nestable lock."""
     lock = nestable()
     omp_set_nest_lock(lock)
     omp_set_nest_lock(lock)
@@ -433,6 +462,7 @@ def test_a_nestable_lock_that_one_thread_sets_cannot_be_unset_by_another_and_kee
 
 
 def test_the_implicit_task_of_a_region_is_not_the_task_that_set_the_simple_lock():
+    """A region's implicit task is a new owner, even on the same thread: it cannot test or unset the lock."""
     f = omp_function(
         """
         def f(lock, out):
@@ -454,6 +484,7 @@ def test_the_implicit_task_of_a_region_is_not_the_task_that_set_the_simple_lock(
 
 
 def test_the_implicit_task_of_a_region_is_not_the_task_that_set_the_nestable_lock():
+    """A nestable lock owned outside a region is not available to the implicit task of the region."""
     f = omp_function(
         """
         def f(lock, out):
@@ -472,6 +503,7 @@ def test_the_implicit_task_of_a_region_is_not_the_task_that_set_the_nestable_loc
 
 @pytest.mark.parametrize("construct", ["for", "sections", "single", "critical", "master"])
 def test_the_constructs_that_are_not_tasks_own_the_locks_of_the_task_that_contains_them(construct):
+    """Worksharing, critical and master are part of their task, so they re-enter its nestable lock."""
     body = {
         "for": 'with omp("for"):\n                    for i in range(1):\n                        out.append(omp_test_nest_lock(lock))',
         "sections": 'with omp("sections"):\n                    with omp("section"):\n                        out.append(omp_test_nest_lock(lock))',
@@ -494,6 +526,7 @@ def test_the_constructs_that_are_not_tasks_own_the_locks_of_the_task_that_contai
 
 
 def test_the_threads_of_a_team_are_different_owners_of_a_simple_lock():
+    """Each thread of a team owns its own lock, so unsetting a teammate's lock raises RuntimeError."""
     f = omp_function(
         """
         def f(locks, out):
@@ -517,6 +550,7 @@ def test_the_threads_of_a_team_are_different_owners_of_a_simple_lock():
 
 
 def test_the_threads_of_a_team_use_their_own_locks_in_a_for_and_a_single():
+    """Inside for and single, a thread re-enters the lock it set earlier and sees count 2."""
     f = omp_function(
         """
         def f(locks, out):
@@ -540,6 +574,7 @@ def test_the_threads_of_a_team_use_their_own_locks_in_a_for_and_a_single():
 
 
 def test_a_lock_is_not_corrupted_by_threads_that_unset_it_while_the_owners_use_it():
+    """Failed unsets by non-owners never release a held lock, so owners keep mutual exclusion."""
     lock = simple()
     counter, errors = [0], []
     stop = threading.Event()

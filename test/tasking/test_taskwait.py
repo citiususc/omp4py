@@ -47,6 +47,7 @@ def test_taskwait_waits_for_the_children(threads):
 
 @pytest.mark.parametrize("threads", TEAM_SIZES)
 def test_the_result_of_a_child_is_ready_after_taskwait(threads):
+    """After taskwait the creator sees the values written by its child tasks, because they have completed."""
     f = omp_function(
         """
         def f():
@@ -100,6 +101,7 @@ def test_a_task_waits_for_its_own_children_only_after_they_are_created(threads):
 
 @pytest.mark.parametrize("threads", TEAM_SIZES)
 def test_a_full_tree_with_a_taskwait_in_every_node(threads):
+    """A taskwait in every node of a task tree returns once the children are done, without deadlock."""
     f = omp_function(
         """
         @omp
@@ -129,6 +131,7 @@ def test_a_full_tree_with_a_taskwait_in_every_node(threads):
 
 @pytest.mark.parametrize("threads", [2, 4])
 def test_every_thread_can_wait_for_its_own_tasks(threads):
+    """Each thread waits only for its own children, so the recursion is right for any team size."""
     f = omp_function(
         """
         @omp
@@ -158,6 +161,7 @@ def test_every_thread_can_wait_for_its_own_tasks(threads):
 
 
 def test_taskwait_without_tasks_returns():
+    """A taskwait with no child tasks, in or out of a region, returns at once and does not block."""
     f = omp_function(
         """
         def f(out):
@@ -174,6 +178,7 @@ def test_taskwait_without_tasks_returns():
 
 
 def test_taskwait_outside_a_parallel_region_returns_when_the_task_has_run():
+    """Outside a parallel region the task has already run when taskwait is reached, so the order is kept."""
     f = omp_function(
         """
         def f(out):

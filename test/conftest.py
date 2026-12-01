@@ -53,6 +53,9 @@ def pytest_cmdline_main(config: pytest.Config) -> None:
 
 @pytest.hookimpl(trylast=True)
 def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line(
+        "markers", "timeout(seconds): seconds before the watchdog kills the test (compiling takes long)"
+    )
     os.environ["OMP4PY_IGNORE_CACHE"] = "1"
     os.environ["OMP4PY_PURE"] = str(config.getoption("pure"))
 
@@ -95,7 +98,9 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> 
 
     # Watchdog: if the test hangs, the worker dies after dumping the traceback of its threads
     with Path(os.environ["OMP4PY_TIMEOUT_LOG"]).open("a") as log:
-        faulthandler.dump_traceback_later(int(item.config.getoption("timeout")), exit=True, file=log)
+        marker = item.get_closest_marker("timeout")
+        seconds = int(marker.args[0]) if marker else int(item.config.getoption("timeout"))
+        faulthandler.dump_traceback_later(seconds, exit=True, file=log)
         try:
             return (yield)
         finally:

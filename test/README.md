@@ -12,6 +12,8 @@ runtime that is used: every test must pass with the pure Python runtime (`pytest
 | `tasking/` | `task`, `taskwait` and `taskyield`: when the tasks run, their clauses, data sharing, the results that `taskwait` promises, and the tied task scheduling constraint |
 | `runtime/` | The library routines (ICVs, nesting levels, schedule) and the environment variables |
 | `combined/` | Combined directives (`parallel for`, `parallel sections`, `masked parallel`...) and the ones that do not exist |
+| `usage/` | The forms of `omp` of the user guide, without compiling and each one in a process of its own: decorator (function, class, defaults, cache), `omp(pkg=...)`, `omp(py=...)` and `omp(extension=...)` |
+| `compiled/` | Code compiled with Cython: the `cython_import` modifier (the code it writes, and compiled for real), a function with `compile=True`, a package, and the source transformed and built by hand. They skip with `--pure`, and when there is no native runtime, Cython or C compiler |
 | `parser/` | The strings of the directives (every way of writing them, and where the errors point), the Python code of the clauses, the grammar and the error messages |
 
 Every file starts with a docstring that says which part of the standard it covers. Features that are not

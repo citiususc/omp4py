@@ -18,12 +18,14 @@ def f(out, n):
 
 @pytest.mark.parametrize("n", [1, 2, 3, 5, 8])
 def test_num_threads_is_the_size_of_the_team(n):
+    """num_threads(n) creates a team of exactly n threads, numbered from 0 to n - 1."""
     out = []
     omp_function(IDS)(out, n)
     assert sorted(out) == [(t, n) for t in range(n)]
 
 
 def test_every_thread_executes_the_block_once():
+    """Each thread of the team runs the whole structured block exactly once."""
     out = []
     omp_function(
         """
@@ -36,7 +38,7 @@ def test_every_thread_executes_the_block_once():
 
 
 def test_the_region_ends_with_a_barrier():
-    """When the region ends every thread has finished the block."""
+    """A parallel region ends with an implicit barrier: when the code after it runs, every thread has finished the block."""
     f = omp_function(
         """
         def f(out):
@@ -49,6 +51,7 @@ def test_the_region_ends_with_a_barrier():
 
 
 def test_outside_a_region_there_is_only_one_thread():
+    """Outside a parallel region the program has one thread, and it is back to that after the region."""
     f = omp_function(
         """
         def f():
@@ -62,6 +65,7 @@ def test_outside_a_region_there_is_only_one_thread():
 
 
 def test_without_the_clause_the_size_comes_from_omp_set_num_threads():
+    """With no num_threads clause the team size is the nthreads-var ICV set by omp_set_num_threads."""
     omp_set_num_threads(3)
     out = []
     omp_function(
@@ -75,6 +79,7 @@ def test_without_the_clause_the_size_comes_from_omp_set_num_threads():
 
 
 def test_num_threads_clause_takes_precedence_over_omp_set_num_threads():
+    """The num_threads clause overrides the ICV for that region only."""
     omp_set_num_threads(2)
     out = []
     omp_function(IDS)(out, 4)
@@ -82,6 +87,7 @@ def test_num_threads_clause_takes_precedence_over_omp_set_num_threads():
 
 
 def test_num_threads_is_an_expression():
+    """The argument of num_threads is evaluated at run time and can be any integer expression."""
     out = []
     omp_function(
         """
@@ -98,6 +104,7 @@ def test_num_threads_is_an_expression():
 
 @pytest.mark.parametrize(("condition", "size"), [(True, 3), (False, 1)])
 def test_if_clause_runs_the_region_with_one_thread_when_it_is_false(condition, size):
+    """A false if clause runs the region inactive: one thread, and omp_in_parallel returns False."""
     out = []
     omp_function(
         """
@@ -110,6 +117,7 @@ def test_if_clause_runs_the_region_with_one_thread_when_it_is_false(condition, s
 
 
 def test_if_clause_is_an_expression():
+    """The argument of if is evaluated at run time, here a comparison that is false."""
     out = []
     omp_function(
         """
@@ -126,6 +134,7 @@ def test_if_clause_is_an_expression():
 
 @pytest.mark.parametrize("policy", ["master", "primary", "close", "spread"])
 def test_proc_bind_policies_are_accepted(policy):
+    """Every proc_bind policy of OpenMP 4.5 is accepted and does not change the result of the region."""
     out = []
     omp_function(
         f"""
@@ -138,6 +147,7 @@ def test_proc_bind_policies_are_accepted(policy):
 
 
 def test_proc_bind_with_an_unknown_policy():
+    """A proc_bind policy that the standard does not define is a syntax error."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -152,6 +162,7 @@ def test_proc_bind_with_an_unknown_policy():
 
 
 def test_an_exception_in_the_block_reaches_the_code_after_the_region():
+    """An exception raised by a thread is not lost: it propagates out of the region once the team ends."""
     f = omp_function(
         """
         def f():
@@ -164,6 +175,7 @@ def test_an_exception_in_the_block_reaches_the_code_after_the_region():
 
 
 def test_functions_defined_in_the_block_can_return():
+    """return is only forbidden in the block itself: functions defined inside it may use return."""
     f = omp_function(
         """
         def f():
@@ -188,6 +200,7 @@ def test_functions_defined_in_the_block_can_return():
     ids=["return", "yield", "yield from"],
 )
 def test_the_block_cannot_leave_the_function(statement):
+    """return and yield in the block are syntax errors, since a structured block has a single exit."""
     with pytest.raises(SyntaxError):
         omp_function(
             f"""
@@ -201,6 +214,7 @@ def test_the_block_cannot_leave_the_function(statement):
 
 @pytest.mark.parametrize("statement", ["break", "continue"])
 def test_the_block_cannot_jump_to_an_enclosing_loop(statement):
+    """break and continue cannot leave the block towards a loop outside it (structured block rule)."""
     with pytest.raises(SyntaxError):
         omp_function(
             f"""
@@ -213,6 +227,7 @@ def test_the_block_cannot_jump_to_an_enclosing_loop(statement):
 
 
 def test_loops_inside_the_block_can_use_break_and_continue():
+    """break and continue are valid when the loop is inside the block, and each thread runs the loop."""
     out = []
     omp_function(
         """
@@ -230,6 +245,7 @@ def test_loops_inside_the_block_can_use_break_and_continue():
 
 
 def test_directives_must_be_written_in_the_string():
+    """The directive must be a string literal, as it is translated at compile time, not a variable."""
     with pytest.raises(SyntaxError):
         omp_function(
             """

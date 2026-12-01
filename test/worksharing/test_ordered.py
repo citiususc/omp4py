@@ -38,18 +38,21 @@ def run(schedule="", space=range(10), threads=3, condition="True") -> list[int]:
 @pytest.mark.parametrize("threads", [1, 2, 4, 8])
 @pytest.mark.parametrize("schedule", SCHEDULES)
 def test_regions_run_in_the_order_of_the_iterations(schedule, threads, space):
+    """The ordered regions run in iteration order for any schedule, team size and iteration space."""
     assert run(schedule, space, threads) == list(space)
 
 
 @pytest.mark.parametrize("schedule", SCHEDULES)
 @pytest.mark.parametrize("condition", ["i % 2 == 0", "i % 7 == 0", "i < 5", "i > 50", "False"])
 def test_iterations_that_do_not_reach_the_region_do_not_hold_the_others_back(schedule, condition):
+    """Iterations that skip their region must not make the later ones wait for them (no deadlock)."""
     space = range(60)
     assert run(schedule, space, 4, condition) == [i for i in space if eval(condition)]
 
 
 @pytest.mark.parametrize("schedule", SCHEDULES)
 def test_a_region_sees_what_the_previous_ones_wrote(schedule):
+    """Ordered regions run one after another, so each sees the writes of the previous one."""
     f = omp_function(
         f"""
         def f(acc):
@@ -65,6 +68,7 @@ def test_a_region_sees_what_the_previous_ones_wrote(schedule):
 
 
 def test_for_directive_inside_a_parallel_region():
+    """`ordered` also works in a `for` that is a separate directive inside a `parallel` region."""
     f = omp_function(
         """
         def f(out):
@@ -105,6 +109,7 @@ def test_code_outside_the_region_runs_in_parallel():
 @pytest.mark.parametrize("schedule", SCHEDULES)
 @pytest.mark.parametrize("shape", [(4, 5), (1, 6), (7, 1), (3, 3)])
 def test_collapsed_loops_run_in_the_order_of_the_sequential_loops(schedule, shape):
+    """With `collapse` the ordered regions follow the order of the sequential nested loops."""
     rows, columns = shape
     out = []
     omp_function(
@@ -122,6 +127,7 @@ def test_collapsed_loops_run_in_the_order_of_the_sequential_loops(schedule, shap
 
 @pytest.mark.parametrize("schedule", SCHEDULES)
 def test_collapsed_loops_with_regions_that_are_not_always_reached(schedule):
+    """With `collapse`, iterations that skip their region do not block the later ones."""
     out = []
     omp_function(
         f"""

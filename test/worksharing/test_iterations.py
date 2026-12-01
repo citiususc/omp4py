@@ -28,12 +28,14 @@ def f(out):
 @pytest.mark.parametrize("threads", THREADS)
 @pytest.mark.parametrize("space", SPACES, ids=repr)
 def test_every_iteration_runs_once(template, threads, space):
+    """Every iteration runs once, in `parallel for` and in `parallel` + `for`, for any space and team."""
     out = []
     omp_function(template, threads=threads, space=repr(space))(out)
     assert sorted(out) == sorted(space)
 
 
 def test_bounds_are_expressions():
+    """The start, stop and step of the range are arbitrary expressions evaluated at run time."""
     f = omp_function("""
         def f(out, start, stop, step):
             with omp("parallel for num_threads(3)"):
@@ -59,6 +61,7 @@ def test_for_without_parallel_runs_in_the_calling_thread():
 
 
 def test_loop_variable_is_private():
+    """The loop variable of a worksharing loop is private, so the variable outside keeps its value."""
     f = omp_function("""
         def f():
             i = -1

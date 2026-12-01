@@ -47,6 +47,7 @@ def test_parallel_for_is_a_parallel_region_with_a_for_inside(combined, parallel,
 
 
 def test_the_clauses_go_to_the_construct_that_accepts_them():
+    """In parallel for, num_threads and if go to parallel and schedule goes to the loop."""
     out = []
     omp_function(
         """
@@ -60,6 +61,7 @@ def test_the_clauses_go_to_the_construct_that_accepts_them():
 
 
 def test_data_clauses_of_parallel_for():
+    """Each data clause of parallel for (reduction, firstprivate, lastprivate, private) works as expected."""
     f = omp_function(
         """
         def f():
@@ -80,6 +82,7 @@ def test_data_clauses_of_parallel_for():
 
 
 def test_collapse_and_ordered_of_parallel_for():
+    """The collapse and ordered clauses work in parallel for, so the ordered block runs in iteration order."""
     out = []
     omp_function(
         """
@@ -95,6 +98,7 @@ def test_collapse_and_ordered_of_parallel_for():
 
 
 def test_the_if_clause_with_the_name_of_the_directive():
+    """An if clause with the parallel modifier that is false makes the region run with one thread."""
     out = []
     omp_function(
         """
@@ -111,6 +115,7 @@ def test_the_if_clause_with_the_name_of_the_directive():
 
 
 def test_parallel_sections():
+    """Parallel sections runs each section once and applies the reduction and lastprivate clauses."""
     out = []
     omp_function(
         """
@@ -138,6 +143,7 @@ def test_parallel_sections():
 
 @pytest.mark.parametrize("directive", ["parallel single", "parallel masked"])
 def test_parallel_with_a_block_for_one_thread(directive):
+    """The block of parallel single or parallel masked runs once, in a region with the requested threads."""
     out = []
     omp_function(
         f"""
@@ -150,6 +156,7 @@ def test_parallel_with_a_block_for_one_thread(directive):
 
 
 def test_masked_parallel_opens_a_nested_region_from_one_thread_only():
+    """Masked parallel makes only the master thread open the nested region, once per nested thread."""
     omp_set_max_active_levels(2)
     out = []
     omp_function(
@@ -171,6 +178,7 @@ def test_masked_parallel_opens_a_nested_region_from_one_thread_only():
     ["for parallel", "sections parallel", "parallel parallel", "parallel master", "parallel critical", "parallel barrier"],
 )
 def test_directives_that_do_not_exist(directive):
+    """Combinations that OpenMP 4.5 does not define as combined constructs are rejected with a SyntaxError."""
     with pytest.raises(SyntaxError):
         omp_function(
             f"""
@@ -184,6 +192,7 @@ def test_directives_that_do_not_exist(directive):
 
 @pytest.mark.parametrize("clause", ["schedule(static)", "ordered", "collapse(2)"])
 def test_a_clause_that_the_directive_does_not_have(clause):
+    """A clause that parallel sections does not accept is rejected, although other constructs accept it."""
     with pytest.raises(SyntaxError):
         omp_function(
             f"""

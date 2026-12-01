@@ -6,6 +6,7 @@ import pytest
 from test.helpers import omp_function
 
 def test_every_thread_has_its_own_copy():
+    """A threadprivate global has one copy per thread: a write by a thread is not seen by the others."""
     out = []
     omp_function(
         """
@@ -24,6 +25,7 @@ def test_every_thread_has_its_own_copy():
 
 
 def test_the_copy_of_the_master_thread_is_the_one_seen_after_the_region():
+    """After the region the code runs in the master thread, so it sees the master copy, not the others."""
     f = omp_function(
         """
         x = 0
@@ -41,6 +43,7 @@ def test_the_copy_of_the_master_thread_is_the_one_seen_after_the_region():
 
 
 def test_the_copies_keep_their_values_between_regions():
+    """Threadprivate copies persist across parallel regions that have the same team size."""
     out = []
     omp_function(
         """
@@ -59,6 +62,7 @@ def test_the_copies_keep_their_values_between_regions():
 
 
 def test_copyin_starts_the_copies_with_the_value_of_the_master():
+    """copyin initializes the copy of every thread with the master value on entry to the region."""
     out = []
     omp_function(
         """
@@ -78,6 +82,7 @@ def test_copyin_starts_the_copies_with_the_value_of_the_master():
 
 
 def test_without_copyin_the_other_threads_keep_their_own_value():
+    """Without copyin only the master copy changed, so the other threads still see the initial value."""
     out = []
     omp_function(
         """
@@ -98,6 +103,7 @@ def test_without_copyin_the_other_threads_keep_their_own_value():
 
 @pytest.mark.parametrize("clause", ["private(x)", "firstprivate(x)", "shared(x)", "reduction(+:x)"])
 def test_a_threadprivate_variable_cannot_be_in_a_data_clause(clause):
+    """A threadprivate variable cannot be private, firstprivate, shared or in a reduction: syntax error."""
     with pytest.raises(SyntaxError):
         omp_function(
             f"""
@@ -113,6 +119,7 @@ def test_a_threadprivate_variable_cannot_be_in_a_data_clause(clause):
 
 
 def test_copyin_needs_a_threadprivate_variable():
+    """copyin of a variable that was not declared threadprivate is a syntax error."""
     with pytest.raises(SyntaxError):
         omp_function(
             """

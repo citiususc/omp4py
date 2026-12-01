@@ -14,6 +14,7 @@ from test.helpers import omp_function
 
 @pytest.mark.parametrize("directive", ["master", "masked"])
 def test_only_thread_zero_executes_the_block(directive):
+    """Whatever the team size, `master` and `masked` without a filter run the block on thread 0 only."""
     f = omp_function(
         f"""
         def f(out):
@@ -29,6 +30,7 @@ def test_only_thread_zero_executes_the_block(directive):
 
 @pytest.mark.parametrize("thread", [0, 1, 3])
 def test_masked_filter_selects_the_thread(thread):
+    """`masked filter(n)` runs the block on thread number n and on no other."""
     f = omp_function(
         f"""
         def f(out):
@@ -43,6 +45,7 @@ def test_masked_filter_selects_the_thread(thread):
 
 
 def test_masked_filter_is_an_expression():
+    """The filter is evaluated at run time, so it can use variables of the enclosing function."""
     f = omp_function(
         """
         def f(out, k):
@@ -57,6 +60,7 @@ def test_masked_filter_is_an_expression():
 
 
 def test_masked_filter_that_is_not_a_thread_of_the_team_executes_nothing():
+    """No thread of the team has that number, so no thread runs the block (and nothing fails)."""
     f = omp_function(
         """
         def f(out):

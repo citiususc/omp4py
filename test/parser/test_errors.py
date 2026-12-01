@@ -136,6 +136,7 @@ def test_explores_the_whole_parser(exploration: Exploration) -> None:
 
 @pytest.mark.parametrize("kind", KINDS)
 def test_no_generic_error(exploration: Exploration, kind: str) -> None:
+    """No invalid input of this kind reaches the generic parsing error: every state has a specific message."""
     generic = [p for p in exploration.probes if p.kind == kind and p.generic]
     assert not generic, f"{len(generic)} generic 'parsing error' with {kind!r} input:\n" + "\n".join(
         f"  {p}" for p in generic

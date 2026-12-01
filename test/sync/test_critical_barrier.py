@@ -51,6 +51,7 @@ def test_critical_regions_with_different_names_do_not_exclude_each_other():
 
 
 def test_a_critical_region_without_a_name_does_not_exclude_the_ones_with_a_name():
+    """The unnamed critical region and a named one are different locks, so both can be occupied at once."""
     barrier = threading.Barrier(2, timeout=10)
     f = omp_function(
         """
@@ -68,6 +69,7 @@ def test_a_critical_region_without_a_name_does_not_exclude_the_ones_with_a_name(
 
 
 def test_critical_regions_can_be_nested_if_they_have_different_names():
+    """Nesting critical regions with different names does not deadlock, and the counter stays exact."""
     f = omp_function(
         """
         def f():
@@ -84,6 +86,7 @@ def test_critical_regions_can_be_nested_if_they_have_different_names():
 
 
 def test_critical_needs_a_block():
+    """`critical` is a construct over a block, so using it as a call statement is rejected at compile time."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -99,6 +102,7 @@ def test_critical_needs_a_block():
 
 @pytest.mark.parametrize("form", ['omp("barrier")', 'with omp("barrier"):\n                    pass'], ids=["call", "with"])
 def test_no_thread_goes_on_until_all_have_reached_the_barrier(form):
+    """Every thread records "before" ahead of any "after", with the barrier as a call or as a with block."""
     f = omp_function(
         f"""
         def f(out):
@@ -114,6 +118,7 @@ def test_no_thread_goes_on_until_all_have_reached_the_barrier(form):
 
 
 def test_barriers_can_be_repeated():
+    """Reusing the barrier in a loop keeps the steps in lockstep: nobody starts step n+1 before all end n."""
     f = omp_function(
         """
         def f(out):
@@ -129,6 +134,7 @@ def test_barriers_can_be_repeated():
 
 
 def test_what_a_thread_wrote_before_the_barrier_is_seen_after_it():
+    """A barrier implies a flush: after it every thread sees the writes the others made before it."""
     f = omp_function(
         """
         def f(out):
@@ -145,6 +151,7 @@ def test_what_a_thread_wrote_before_the_barrier_is_seen_after_it():
 
 
 def test_a_barrier_outside_a_parallel_region_does_nothing():
+    """Outside a parallel region the team is one thread, so a barrier returns at once instead of waiting."""
     f = omp_function(
         """
         def f():

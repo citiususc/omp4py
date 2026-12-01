@@ -35,6 +35,7 @@ def sequential(initial: str, statement: str, space: range):
 @pytest.mark.parametrize("threads", THREADS)
 @pytest.mark.parametrize(("operator", "initial", "statement", "space"), OPERATORS, ids=[o[0] for o in OPERATORS])
 def test_the_result_is_the_one_of_the_sequential_loop(operator, initial, statement, space, threads):
+    """For every operator and team size the reduction gives the value that the sequential loop gives."""
     f = omp_function(
         f"""
         def f():
@@ -50,6 +51,7 @@ def test_the_result_is_the_one_of_the_sequential_loop(operator, initial, stateme
 
 @pytest.mark.parametrize("threads", THREADS)
 def test_float_sum(threads):
+    """A float sum is combined correctly, with the original value of x added once to the partial sums."""
     f = omp_function(
         f"""
         def f(n):
@@ -65,6 +67,7 @@ def test_float_sum(threads):
 
 @pytest.mark.parametrize("threads", THREADS)
 def test_complex_sum(threads):
+    """The identity and the combination also work for complex numbers, not only for int and float."""
     f = omp_function(
         f"""
         def f(n):
@@ -83,7 +86,7 @@ def test_complex_sum(threads):
 
 @pytest.mark.parametrize("threads", THREADS)
 def test_in_a_parallel_region(threads):
-    """Every thread adds its contribution to the original value."""
+    """In a `parallel` region every thread adds its contribution to the original value, which is combined exactly once."""
     f = omp_function(
         f"""
         def f():
@@ -97,6 +100,7 @@ def test_in_a_parallel_region(threads):
 
 
 def test_the_private_copy_starts_with_the_identity_and_not_with_the_original_value():
+    """Each copy starts at the identity (0 for +), so the original value is combined only once."""
     f = omp_function(
         """
         def f(out):
@@ -112,6 +116,7 @@ def test_the_private_copy_starts_with_the_identity_and_not_with_the_original_val
 
 
 def test_in_sections():
+    """reduction works on parallel sections: the contributions of both sections are added to the original."""
     f = omp_function(
         """
         def f():
@@ -128,6 +133,7 @@ def test_in_sections():
 
 
 def test_in_a_single():
+    """With no reduction clause x is shared: the single thread updates the original directly, once."""
     f = omp_function(
         """
         def f():
@@ -142,6 +148,7 @@ def test_in_a_single():
 
 
 def test_several_variables_with_the_same_operator():
+    """One clause may list several variables, each one reduced independently with the same operator."""
     f = omp_function(
         """
         def f():
@@ -158,6 +165,7 @@ def test_several_variables_with_the_same_operator():
 
 
 def test_several_reduction_clauses_with_different_operators():
+    """Several reduction clauses on one directive each apply their own operator to their own variable."""
     f = omp_function(
         """
         def f():
@@ -174,6 +182,7 @@ def test_several_reduction_clauses_with_different_operators():
 
 
 def test_a_reduction_variable_can_be_read_outside_the_loop_after_it():
+    """After a for with reduction the original holds the combined value, which later code can use."""
     f = omp_function(
         """
         def f():
@@ -198,6 +207,7 @@ def test_a_reduction_variable_can_be_read_outside_the_loop_after_it():
     ["reduction(+:x, *:y)", "reduction(x)", "reduction(sum:x)", "reduction(+:x, x)", "reduction(+:x) reduction(*:x)"],
 )
 def test_invalid_reduction_clauses(clause):
+    """Malformed clauses (no operator, unknown operator, repeated variable) are syntax errors."""
     with pytest.raises(SyntaxError):
         omp_function(
             f"""
@@ -211,6 +221,7 @@ def test_invalid_reduction_clauses(clause):
 
 
 def test_a_variable_must_exist():
+    """A reduction over a variable that does not exist in the function is a syntax error."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -225,6 +236,7 @@ def test_a_variable_must_exist():
 
 
 def test_declare_reduction_with_the_combiner_inside_the_parentheses():
+    """declare reduction accepts the combiner in the header and the initializer as a clause."""
     f = omp_function(
         """
         def f(n):
@@ -240,6 +252,7 @@ def test_declare_reduction_with_the_combiner_inside_the_parentheses():
 
 
 def test_declare_reduction_with_the_combiner_as_a_clause():
+    """declare reduction accepts the combiner as a clause, with an object type that works for any value."""
     f = omp_function(
         """
         def f(words):
@@ -258,6 +271,7 @@ def test_declare_reduction_with_the_combiner_as_a_clause():
 
 
 def test_declare_reduction_with_a_tuple_to_keep_the_position_of_the_maximum():
+    """A user-defined reduction can combine a tuple, so the maximum keeps the index where it was found."""
     f = omp_function(
         """
         def f(values):
@@ -276,6 +290,7 @@ def test_declare_reduction_with_a_tuple_to_keep_the_position_of_the_maximum():
 
 
 def test_without_an_initializer_the_copy_is_an_empty_value_of_the_same_type():
+    """With no initializer each private copy is an empty value of the type, e.g. [] for list."""
     f = omp_function(
         """
         def f():
@@ -290,6 +305,7 @@ def test_without_an_initializer_the_copy_is_an_empty_value_of_the_same_type():
 
 
 def test_a_declaration_is_used_by_the_functions_that_follow_it():
+    """A declare reduction in one function is visible to the functions that are compiled after it."""
     f = omp_function(
         """
         @omp
@@ -307,6 +323,7 @@ def test_a_declaration_is_used_by_the_functions_that_follow_it():
 
 
 def test_the_same_reduction_cannot_be_declared_twice():
+    """Declaring the same reduction identifier and type twice is a syntax error."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -318,6 +335,7 @@ def test_the_same_reduction_cannot_be_declared_twice():
 
 
 def test_a_reduction_that_was_not_declared():
+    """Using a reduction identifier that no declare reduction defined is a syntax error."""
     with pytest.raises(SyntaxError):
         omp_function(
             """

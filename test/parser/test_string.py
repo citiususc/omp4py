@@ -178,6 +178,7 @@ def check(node: ast.Constant, source: str) -> None:
 
 @pytest.mark.parametrize("name", CASES)
 def test_the_directive_is_cleaned_and_its_tokens_keep_their_position(name):
+    """The directive text is cleaned of the literal syntax and its tokens keep their source position."""
     check(CASES[name], SOURCE)
 
 
@@ -218,5 +219,6 @@ def find_literal(source: str) -> ast.Constant:
 
 @pytest.mark.parametrize("name", SOURCES)
 def test_the_directive_is_cleaned_in_any_source(name):
+    """The cleaning of the directive text and the token positions hold for each kind of source file."""
     source = SOURCES[name]
     check(find_literal(source), source)

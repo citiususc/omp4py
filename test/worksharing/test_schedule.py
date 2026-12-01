@@ -51,6 +51,7 @@ def run(schedule: str, space: range, threads: int) -> list[tuple[int, int]]:
     ],
 )
 def test_every_iteration_runs_once(schedule, threads, space):
+    """Whatever the schedule kind, chunk size and modifier, every iteration runs exactly once."""
     assert [i for i, _ in run(schedule, space, threads)] == list(space)
 
 
@@ -78,6 +79,7 @@ def test_static_without_chunk_gives_each_thread_one_block(threads, space):
 
 
 def test_default_schedule_is_correct_when_not_given():
+    """A loop without a `schedule` clause (implementation-defined) still runs every iteration once."""
     out = []
     omp_function(
         """
@@ -129,6 +131,7 @@ def test_chunks_are_given_on_demand():
 
 @pytest.mark.parametrize("kind", ["dynamic, 2", "guided", "static, 3", "static"])
 def test_monotonic_modifier_keeps_the_order_of_each_thread(kind):
+    """With `monotonic` each thread gets its chunks in increasing iteration order, for any kind."""
     result = run(f"schedule(monotonic: {kind})", range(60), 3)
     for thread in range(3):
         mine = [i for i, owner in result if owner == thread]
@@ -139,6 +142,7 @@ def test_monotonic_modifier_keeps_the_order_of_each_thread(kind):
 
 
 def test_chunk_size_can_be_an_expression():
+    """The chunk size is evaluated at run time, so it can be an expression with variables."""
     f = omp_function(
         """
         def f(out, size):
@@ -153,6 +157,7 @@ def test_chunk_size_can_be_an_expression():
 
 
 def test_chunk_size_must_be_an_integer():
+    """A chunk size that is not an integer fails with `TypeError` in the team."""
     f = omp_function(
         """
         def f(size):
@@ -166,6 +171,7 @@ def test_chunk_size_must_be_an_integer():
 
 
 def test_schedule_kind_must_be_written_in_the_directive():
+    """The schedule kind is fixed at compile time, so a variable as the kind is rejected."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -178,6 +184,7 @@ def test_schedule_kind_must_be_written_in_the_directive():
 
 
 def test_auto_schedule_does_not_take_a_chunk():
+    """`schedule(auto)` has no chunk size, so giving one is rejected at compile time."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -193,6 +200,7 @@ def test_auto_schedule_does_not_take_a_chunk():
 
 
 def test_runtime_schedule_follows_omp_set_schedule():
+    """`schedule(runtime)` uses the kind and chunk set by `omp_set_schedule` at the time of the loop."""
     omp_set_schedule(omp_sched_static, 2)
     result = run("schedule(runtime)", range(14), 3)
     assert [t for _, t in result] == [(k // 2) % 3 for k in range(14)]

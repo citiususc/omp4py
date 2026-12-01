@@ -23,6 +23,7 @@ def sections(directive: str, count: int) -> str:
 @pytest.mark.parametrize("count", [1, 2, 3, 7])
 @pytest.mark.parametrize("directive", DIRECTIVES)
 def test_every_section_is_executed_once(directive, count):
+    """Each `section` block runs exactly once, in `parallel sections` and in a separate `sections`."""
     out = []
     omp_function(sections(directive, count))(out)
     assert sorted(out) == list(range(count))
@@ -45,6 +46,7 @@ def test_the_sections_can_run_at_the_same_time():
 
 
 def test_the_construct_ends_with_a_barrier():
+    """No thread leaves `sections` before the thread running the slow section has finished it."""
     f = omp_function(
         """
         from time import sleep
@@ -76,7 +78,9 @@ def test_nowait_lets_the_other_threads_go_on():
                     with omp("section"):
                         out.append(omp_get_thread_num())
                         passed.wait()
-                if len(out) == 1 and omp_get_thread_num() != out[0]:
+                while not out:
+                    pass
+                if omp_get_thread_num() != out[0]:
                     passed.wait()
         """,
     )
@@ -86,6 +90,7 @@ def test_nowait_lets_the_other_threads_go_on():
 
 
 def test_lastprivate_takes_the_value_of_the_last_section():
+    """The value comes from the last section in the source, even if an earlier one finishes later."""
     f = omp_function(
         """
         from time import sleep
@@ -105,6 +110,7 @@ def test_lastprivate_takes_the_value_of_the_last_section():
 
 
 def test_reduction_of_the_sections():
+    """Each section contribution is combined into the original variable with the reduction operator."""
     f = omp_function(
         """
         def f():
@@ -121,6 +127,7 @@ def test_reduction_of_the_sections():
 
 
 def test_private_and_firstprivate_variables():
+    """`private` starts fresh and `firstprivate` starts from the original; neither changes the original."""
     f = omp_function(
         """
         def f(out):
@@ -156,6 +163,7 @@ def test_private_and_firstprivate_variables():
     ids=["other statement", "other block", "nested section"],
 )
 def test_only_section_blocks_can_be_inside_sections(body):
+    """The body of `sections` may only hold `section` blocks, never other statements or nested sections."""
     with pytest.raises(SyntaxError):
         omp_function(
             f"""
@@ -167,6 +175,7 @@ def test_only_section_blocks_can_be_inside_sections(body):
 
 
 def test_a_section_must_be_inside_sections():
+    """A `section` outside a `sections` construct is rejected at compile time."""
     with pytest.raises(SyntaxError):
         omp_function(
             """

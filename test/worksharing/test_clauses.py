@@ -53,6 +53,7 @@ def test_the_loop_ends_with_a_barrier():
 
 
 def test_nowait_is_not_accepted_in_a_combined_directive():
+    """`nowait` is rejected on `parallel for`, whose implied barrier is the one of the parallel region."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -80,6 +81,7 @@ def test_nowait_is_accepted_when_the_loop_is_the_only_statement_of_a_parallel_re
 
 
 def test_nowait_is_accepted_in_a_loop_nested_in_several_directives():
+    """A `for nowait` inside nested parallel regions is a separate directive, so it is valid."""
     out = []
     omp_function(
         """
@@ -95,6 +97,7 @@ def test_nowait_is_accepted_in_a_loop_nested_in_several_directives():
 
 
 def test_nowait_is_not_accepted_when_the_parallel_is_in_the_same_directive_at_any_depth():
+    """A combined `parallel for nowait` is rejected even when it is nested in another parallel region."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -111,6 +114,7 @@ def test_nowait_is_not_accepted_when_the_parallel_is_in_the_same_directive_at_an
 
 
 def test_private_copies_are_not_visible_after_the_loop():
+    """A variable that is private in the loop keeps the value that it had before the loop."""
     f = omp_function(
         """
         def f():
@@ -127,6 +131,7 @@ def test_private_copies_are_not_visible_after_the_loop():
 
 
 def test_private_in_the_loop_does_not_change_the_value_of_the_enclosing_construct():
+    """`private` on the loop leaves the variable of the enclosing (itself private) region unchanged."""
     f = omp_function(
         """
         def f():
@@ -145,6 +150,7 @@ def test_private_in_the_loop_does_not_change_the_value_of_the_enclosing_construc
 
 
 def test_firstprivate_starts_with_the_value_before_the_loop():
+    """Each thread copy starts from the original value, which the original keeps after the loop."""
     f = omp_function(
         """
         def f(out):
@@ -163,6 +169,7 @@ def test_firstprivate_starts_with_the_value_before_the_loop():
 
 
 def test_firstprivate_in_the_loop_and_in_the_region():
+    """The loop `firstprivate` copies the region private value, and changes do not leak back to it."""
     f = omp_function(
         """
         def f():
@@ -186,6 +193,7 @@ def test_firstprivate_in_the_loop_and_in_the_region():
 @pytest.mark.parametrize("schedule", ["schedule(static)", "schedule(static, 1)", "schedule(dynamic, 3)", "schedule(guided)"])
 @pytest.mark.parametrize("space", [range(10), range(3, 40, 7), range(20, -1, -3), range(1)], ids=repr)
 def test_lastprivate_takes_the_value_of_the_last_iteration(schedule, space):
+    """The variable ends with the value of the sequentially last iteration, whatever the schedule."""
     f = omp_function(
         f"""
         def f():
@@ -205,6 +213,7 @@ def test_lastprivate_takes_the_value_of_the_last_iteration(schedule, space):
      "schedule(guided)"],
 )
 def test_lastprivate_with_collapse(schedule):
+    """With `collapse` the last iteration is the last one of the whole collapsed space, i.e. (9, 9)."""
     f = omp_function(
         f"""
         def f():
@@ -266,6 +275,7 @@ def test_lastprivate_of_a_variable_that_the_loop_does_not_assign():
 
 @pytest.mark.parametrize("threads", [1, 2, 3, 7])
 def test_reduction_in_a_for_directive(threads):
+    """`reduction` on a `for` inside a parallel region combines the partial results into the variable."""
     f = omp_function(
         """
         def f():
@@ -285,6 +295,7 @@ def test_reduction_in_a_for_directive(threads):
 
 
 def test_reduction_of_a_variable_that_is_private_outside():
+    """A reduction variable must be shared in the enclosing region, so a private one is rejected."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -299,6 +310,7 @@ def test_reduction_of_a_variable_that_is_private_outside():
 
 
 def test_a_variable_cannot_appear_in_two_data_clauses():
+    """The same variable in `private` and `reduction` is rejected at compile time."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -313,6 +325,7 @@ def test_a_variable_cannot_appear_in_two_data_clauses():
 
 
 def test_lastprivate_of_an_unknown_variable():
+    """`lastprivate` of a name that the function never defines is rejected at compile time."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -325,6 +338,7 @@ def test_lastprivate_of_an_unknown_variable():
 
 
 def test_the_directive_needs_a_loop():
+    """A `for` directive whose body is not a `for` loop is rejected at compile time."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -335,7 +349,23 @@ def test_the_directive_needs_a_loop():
         )
 
 
+def test_the_directive_needs_only_the_loop():
+    """A statement after the loop is outside of what the `for` directive can distribute, so it is rejected."""
+    with pytest.raises(SyntaxError, match="unindent expected"):
+        omp_function(
+            """
+            def f():
+                with omp("parallel"):
+                    with omp("for"):
+                        for i in range(3):
+                            pass
+                        x = 1
+            """,
+        )
+
+
 def test_the_loop_must_go_over_a_range():
+    """The loop of the directive must iterate over `range(...)`, not over an arbitrary iterable."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -348,6 +378,7 @@ def test_the_loop_must_go_over_a_range():
 
 
 def test_the_loop_cannot_leave_the_block_with_break():
+    """A `break` of the distributed loop is rejected: its iterations are split among the threads."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -362,6 +393,7 @@ def test_the_loop_cannot_leave_the_block_with_break():
 
 
 def test_break_of_an_inner_loop_is_allowed():
+    """A `break` in a loop nested in the body only leaves that inner loop, so it is valid."""
     f = omp_function(
         """
         def f(out):
@@ -376,3 +408,55 @@ def test_break_of_an_inner_loop_is_allowed():
     out = []
     f(out)
     assert sorted(out) == [(i, j) for i in range(10) for j in range(2)]
+
+
+# ---- the result of a reduction is ready after the barrier of the construct ---------------------------------------
+
+
+@pytest.mark.parametrize("threads", [2, 4, 8])
+def test_the_result_of_a_for_reduction_is_ready_after_its_barrier(threads):
+    """Every thread combines its partial result before the barrier of the `for`, so after the barrier all of them see the
+    total, without an explicit `barrier` (the standard guarantees it)."""
+    f = omp_function(
+        """
+        def f(n, seen):
+            total = 0
+            with omp("parallel num_threads($threads)"):
+                with omp("for reduction(+:total)"):
+                    for i in range(n):
+                        total += i
+                with omp("critical"):
+                    seen.append(total)
+            return total
+        """,
+        threads=threads,
+    )
+    for _ in range(30):
+        seen = []
+        assert f(500, seen) == sum(range(500))
+        assert seen == [sum(range(500))] * threads
+
+
+@pytest.mark.parametrize("threads", [2, 4])
+def test_the_result_of_a_sections_reduction_is_ready_after_its_barrier(threads):
+    """The reduction of `sections` is complete at its barrier, so every thread then sees the total."""
+    f = omp_function(
+        """
+        def f(seen):
+            total = 0
+            with omp("parallel num_threads($threads)"):
+                with omp("sections reduction(+:total)"):
+                    with omp("section"):
+                        total += 10
+                    with omp("section"):
+                        total += 20
+                with omp("critical"):
+                    seen.append(total)
+            return total
+        """,
+        threads=threads,
+    )
+    for _ in range(30):
+        seen = []
+        assert f(seen) == 30
+        assert seen == [30] * threads

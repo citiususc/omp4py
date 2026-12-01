@@ -15,6 +15,7 @@ from test.helpers import omp_function
 
 
 def test_variables_are_shared_by_default():
+    """With no data-sharing clause a variable is shared, so a write in the region reaches the original."""
     f = omp_function(
         """
         def f():
@@ -28,6 +29,7 @@ def test_variables_are_shared_by_default():
 
 
 def test_shared_clause():
+    """A variable in shared() is the same for all threads, so a write in the region reaches the original."""
     f = omp_function(
         """
         def f():
@@ -41,6 +43,7 @@ def test_shared_clause():
 
 
 def test_shared_objects_are_the_same_for_every_thread():
+    """A shared object is one single object: the appends of all the threads end up in the same list."""
     f = omp_function(
         """
         def f(items):
@@ -57,6 +60,7 @@ def test_shared_objects_are_the_same_for_every_thread():
 
 
 def test_private_copies_do_not_exist_after_the_region():
+    """A private variable is a new one in the region, and the original keeps its value after it."""
     f = omp_function(
         """
         def f():
@@ -90,6 +94,7 @@ def test_every_thread_has_its_own_private_variable():
 
 
 def test_firstprivate_starts_with_the_value_of_the_original():
+    """Each firstprivate copy is initialized with the value that the original has on entry."""
     f = omp_function(
         """
         def f(out):
@@ -104,6 +109,7 @@ def test_firstprivate_starts_with_the_value_of_the_original():
 
 
 def test_firstprivate_changes_do_not_reach_the_original_or_the_other_threads():
+    """A write to a firstprivate copy stays in that thread: neither the original nor the others see it."""
     f = omp_function(
         """
         def f(out):
@@ -139,6 +145,7 @@ def f():
 
 @pytest.mark.parametrize("construct", ["parallel num_threads(1)", "single"])
 def test_a_shallow_copy_shares_the_inner_objects(construct):
+    """By default a private copy is a shallow copy, so the inner objects are shared with the original."""
     f = omp_function(NESTED, declare="pass", construct=construct)
     assert f() == [[0, 1]]
 
@@ -171,6 +178,7 @@ def test_declare_reduction_gives_a_deep_copy(construct):
     ids=["for", "sections"],
 )
 def test_declare_reduction_copy_is_used_by_the_worksharing_constructs(body):
+    """The user-defined copy (declare reduction) also applies to firstprivate in for and sections."""
     source = """
         import copy
 
@@ -188,6 +196,7 @@ $body
 
 
 def test_declare_reduction_copy_is_used_by_every_thread():
+    """Every thread of the team gets its own deep copy, so the original list is not modified."""
     f = omp_function(
         """
         import copy
@@ -212,6 +221,7 @@ def test_declare_reduction_copy_is_used_by_every_thread():
 
 
 def test_default_shared():
+    """default(shared) makes shared the variables that no clause names."""
     f = omp_function(
         """
         def f():
@@ -225,6 +235,7 @@ def test_default_shared():
 
 
 def test_default_none_needs_every_variable_in_a_clause():
+    """default(none) accepts the region when every variable that it uses is named in a clause."""
     f = omp_function(
         """
         def f():
@@ -238,6 +249,7 @@ def test_default_none_needs_every_variable_in_a_clause():
 
 
 def test_default_none_with_a_variable_that_is_not_in_a_clause():
+    """default(none) rejects, at compile time, a variable of the block that no clause names."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -250,6 +262,7 @@ def test_default_none_with_a_variable_that_is_not_in_a_clause():
 
 
 def test_default_none_allows_variables_that_only_exist_in_the_block():
+    """default(none) does not apply to variables created inside the block: they are private by nature."""
     f = omp_function(
         """
         def f():
@@ -270,6 +283,7 @@ def test_default_none_allows_variables_that_only_exist_in_the_block():
     ],
 )
 def test_default_none_in_a_combined_loop(directive):
+    """default(none) works in parallel for, where the loop variable needs no clause and x is named in one."""
     f = omp_function(
         f"""
         def f():
@@ -284,6 +298,7 @@ def test_default_none_in_a_combined_loop(directive):
 
 
 def test_default_none_in_a_combined_sections():
+    """default(none) works in parallel sections when the written variable is named in a clause."""
     f = omp_function(
         """
         def f():
@@ -298,6 +313,7 @@ def test_default_none_in_a_combined_sections():
 
 
 def test_default_firstprivate():
+    """default(firstprivate) gives each thread a copy of the unnamed variables; originals are unchanged."""
     f = omp_function(
         """
         def f(out):
@@ -330,6 +346,7 @@ def test_default_firstprivate_with_a_clause_that_names_a_variable():
 
 
 def test_default_firstprivate_in_a_combined_loop_with_a_reduction():
+    """default(firstprivate) coexists with a reduction: the reduction variable is not made firstprivate."""
     f = omp_function(
         """
         def f(n):
@@ -345,6 +362,7 @@ def test_default_firstprivate_in_a_combined_loop_with_a_reduction():
 
 
 def test_default_private():
+    """default(private) gives each thread its own copy of the unnamed variables; originals are unchanged."""
     f = omp_function(
         """
         def f():
@@ -365,6 +383,7 @@ def test_default_private():
     ["private(x) shared(x)", "shared(x) shared(x)", "private(x) firstprivate(x)", "private(x, x)"],
 )
 def test_a_variable_cannot_appear_twice_in_data_clauses(clauses):
+    """A variable may appear in at most one data-sharing clause, otherwise the directive is a syntax error."""
     with pytest.raises(SyntaxError):
         omp_function(
             f"""
@@ -378,6 +397,7 @@ def test_a_variable_cannot_appear_twice_in_data_clauses(clauses):
 
 @pytest.mark.parametrize("clause", ["shared", "private", "firstprivate"])
 def test_a_variable_in_a_clause_must_exist(clause):
+    """A data-sharing clause naming a variable that does not exist in the function is a syntax error."""
     with pytest.raises(SyntaxError):
         omp_function(
             f"""

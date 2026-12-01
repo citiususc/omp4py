@@ -50,6 +50,7 @@ def f(out):
 
 @pytest.mark.parametrize("style", STYLES)
 def test_every_way_of_writing_the_string_gives_the_same_directive(style):
+    """The way the string literal is written does not change the directive that is parsed."""
     out = []
     omp_function(TEMPLATE, directive=STYLES[style](DIRECTIVE))(out)
     assert sorted(out) == [(i, (i // 2) % 2) for i in range(12)]
@@ -100,6 +101,7 @@ CODE = {
 
 @pytest.mark.parametrize("name", CODE)
 def test_the_python_code_of_the_directive_works(name):
+    """The Python code inside a clause is taken whole from the literal and evaluates to the expected value."""
     directive, word, expected = CODE[name]
     out = []
     omp_function(f"def f(out, word):\n    with {directive}:\n        out.append(omp_get_thread_num())\n")(out, word)
@@ -107,6 +109,7 @@ def test_the_python_code_of_the_directive_works(name):
 
 
 def test_a_string_in_the_arguments_of_the_schedule():
+    """A string in a clause argument does not confuse the parser: its comma is not a clause separator."""
     out = []
     omp_function(
         """
@@ -132,6 +135,7 @@ def test_an_escape_sequence_is_not_a_valid_directive(directive):
 
 @pytest.mark.parametrize("depth", [1, 2, 3])
 def test_directives_at_different_indentations(depth):
+    """The directive is parsed and runs wherever the with statement sits in the nesting of the function."""
     opening = "".join("    " * level + "if True:\n" for level in range(1, depth))
     indent = "    " * depth
     source = f"""
@@ -156,6 +160,7 @@ def error_of(directive: str) -> SyntaxError:
 @pytest.mark.parametrize("style", STYLES)
 @pytest.mark.parametrize("typo", ["scheduel(static)", "num_thread(2)"])
 def test_the_error_points_at_the_wrong_token(style, typo):
+    """The SyntaxError points at the wrong clause in the original file, however the literal is written."""
     error = error_of(STYLES[style](f"parallel for {typo}"))
     line = Path(error.filename).read_text(encoding="utf-8").splitlines()[error.lineno - 1]
     assert line[error.offset - 1 :].startswith(typo.split("(")[0]), (line, error.offset)
@@ -163,6 +168,7 @@ def test_the_error_points_at_the_wrong_token(style, typo):
 
 @pytest.mark.parametrize("style", STYLES)
 def test_the_error_at_the_end_of_the_directive_points_after_the_last_token(style):
+    """An error caused by missing input is placed just after the last token, inside the directive line."""
     error = error_of(STYLES[style]("parallel for schedule(static,"))
     line = Path(error.filename).read_text(encoding="utf-8").splitlines()[error.lineno - 1]
     assert error.offset - 1 <= len(line)
@@ -202,6 +208,7 @@ def test_the_error_at_the_end_of_the_directive_points_after_the_last_token(style
     ],
 )
 def test_the_directive_must_be_a_string_literal(argument):
+    """The directive must be a string literal, since an expression is not known when the code is compiled."""
     with pytest.raises(SyntaxError):
         omp_function(
             f"""
@@ -213,6 +220,7 @@ def test_the_directive_must_be_a_string_literal(argument):
 
 
 def test_the_directive_cannot_be_given_with_a_keyword():
+    """The directive is a positional argument of omp, so passing it as a keyword is rejected."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -224,6 +232,7 @@ def test_the_directive_cannot_be_given_with_a_keyword():
 
 
 def test_an_empty_directive():
+    """An empty directive names no construct, so it is rejected with a SyntaxError."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -235,6 +244,7 @@ def test_an_empty_directive():
 
 
 def test_the_directive_is_not_case_sensitive_for_its_words():
+    """The directive words are accepted in any case, so mixed case still gives a working parallel region."""
     out = []
     omp_function(
         """

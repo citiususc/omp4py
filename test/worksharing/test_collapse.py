@@ -39,12 +39,14 @@ def run(schedule: str, outer: range, inner: range, threads: int) -> list[tuple[i
     ids=repr,
 )
 def test_every_pair_runs_once(schedule, threads, outer, inner):
+    """Every (i, j) of the collapsed space runs exactly once, even if a loop is empty or has one iteration."""
     out = run(schedule, outer, inner, threads)
     assert sorted((i, j) for i, j, _ in out) == [(i, j) for i in outer for j in inner]
 
 
 @pytest.mark.parametrize("threads", [2, 3])
 def test_steps_of_the_loops(threads):
+    """The collapsed space is right for loops with a start other than 0 and a positive or negative step."""
     out = run("", range(2, 20, 5), range(9, 0, -4), threads)
     assert sorted((i, j) for i, j, _ in out) == sorted((i, j) for i in range(2, 20, 5) for j in range(9, 0, -4))
 
@@ -58,12 +60,14 @@ def test_chunks_follow_the_order_of_the_sequential_loops():
 
 
 def test_three_loops():
+    """`collapse(3)` merges three nested loops and runs every (i, j, k) once."""
     out = []
     omp_function(NESTED_3, schedule="schedule(dynamic, 5)")(out)
     assert sorted(t[:3] for t in out) == [(i, j, k) for i in range(3) for j in range(4) for k in range(2)]
 
 
 def test_without_collapse_only_the_outer_loop_is_distributed():
+    """Without `collapse` each outer iteration goes whole to one thread, with its inner loop."""
     out = []
     omp_function(
         """
@@ -82,6 +86,7 @@ def test_without_collapse_only_the_outer_loop_is_distributed():
 
 
 def test_the_loops_must_be_perfectly_nested():
+    """A statement after the inner loop breaks the perfect nesting that `collapse` needs."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -96,6 +101,7 @@ def test_the_loops_must_be_perfectly_nested():
 
 
 def test_there_must_be_as_many_loops_as_collapse_says():
+    """`collapse(2)` over a single loop is rejected at compile time."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -107,7 +113,21 @@ def test_there_must_be_as_many_loops_as_collapse_says():
         )
 
 
+def test_collapse_needs_a_positive_number():
+    """`collapse(0)` collapses no loop, so it is rejected at compile time with a message about the argument."""
+    with pytest.raises(SyntaxError, match="positive constant integer"):
+        omp_function(
+            """
+            def f():
+                with omp("parallel for collapse(0)"):
+                    for i in range(10):
+                        pass
+            """,
+        )
+
+
 def test_the_bounds_of_an_inner_loop_cannot_depend_on_an_outer_one():
+    """A non-rectangular space (`range(i)`) is rejected: the space size must be known up front."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -121,6 +141,7 @@ def test_the_bounds_of_an_inner_loop_cannot_depend_on_an_outer_one():
 
 
 def test_collapse_needs_a_number_written_in_the_directive():
+    """The collapse count is a compile-time constant, so a variable is rejected."""
     with pytest.raises(SyntaxError):
         omp_function(
             """

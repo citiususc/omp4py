@@ -15,6 +15,7 @@ from test.helpers import omp_function
 
 @pytest.mark.parametrize("threads", [1, 2, 5])
 def test_the_block_is_executed_by_one_thread(threads):
+    """Whatever the team size, exactly one thread (any of them) runs the block."""
     f = omp_function(
         f"""
         def f(out):
@@ -30,6 +31,7 @@ def test_the_block_is_executed_by_one_thread(threads):
 
 
 def test_every_time_that_the_team_gets_to_the_construct_one_thread_executes_it():
+    """Each encounter of the construct in a loop runs its block once, not once per thread."""
     f = omp_function(
         """
         def f(out):
@@ -45,6 +47,7 @@ def test_every_time_that_the_team_gets_to_the_construct_one_thread_executes_it()
 
 
 def test_the_other_threads_wait_for_the_block_to_finish():
+    """`single` ends with a barrier: no thread goes past it before the block has finished."""
     f = omp_function(
         """
         from time import sleep
@@ -86,6 +89,7 @@ def test_nowait_lets_the_other_threads_go_on():
 
 
 def test_private_variables_of_a_single():
+    """A `private` variable is a fresh copy, so the original keeps its value after the construct."""
     f = omp_function(
         """
         def f():
@@ -100,6 +104,7 @@ def test_private_variables_of_a_single():
 
 
 def test_firstprivate_variables_of_a_single():
+    """A `firstprivate` variable starts with the original value, and the original is not modified."""
     f = omp_function(
         """
         def f(out):
@@ -117,6 +122,7 @@ def test_firstprivate_variables_of_a_single():
 
 
 def test_copyprivate_sends_the_value_to_the_other_threads():
+    """After the block every thread holds the values that the executing thread gave to the variables."""
     f = omp_function(
         """
         def f(out):
@@ -136,6 +142,7 @@ def test_copyprivate_sends_the_value_to_the_other_threads():
 
 
 def test_a_variable_cannot_be_in_two_clauses():
+    """The same variable in `private` and `firstprivate` is rejected at compile time."""
     with pytest.raises(SyntaxError):
         omp_function(
             """
@@ -149,6 +156,7 @@ def test_a_variable_cannot_be_in_two_clauses():
 
 
 def test_copyprivate_cannot_be_used_with_nowait():
+    """`copyprivate` needs the end barrier that `nowait` removes, so combining them is rejected."""
     with pytest.raises(SyntaxError):
         omp_function(
             """

@@ -46,7 +46,8 @@ CODE = {
 
 @pytest.mark.parametrize("name", CODE)
 def test_the_python_code_of_a_clause_is_found(name):
-    """The code is not run: the directive is processed, and that fails if the grammar does not find the code."""
+    """The grammar has to find the Python code of every clause that takes an expression; processing the directive
+    proves it."""
     omp_function(f'def f(d, e, w, f, g):\n    with omp("""parallel num_threads({CODE[name]})"""):\n        pass\n')
 
 
@@ -55,11 +56,13 @@ def test_the_python_code_of_a_clause_is_found(name):
     ["1 ]", "] + 1", "d['a'}]", "d['a']]", "d[[1]", "f(", "f)(", "{ 1", "( 1 ]"],
 )
 def test_unbalanced_brackets_are_rejected(code):
+    """Python code in a clause with unmatched brackets is rejected instead of being cut at a wrong place."""
     with pytest.raises(SyntaxError):
         omp_function(f'def f(d):\n    with omp("parallel num_threads({code})"):\n        pass\n')
 
 
 def test_the_code_that_has_a_call_without_arguments_runs():
+    """Python code with an empty call such as n() is not cut at the parentheses and is evaluated."""
     out = []
     omp_function(
         """
@@ -73,6 +76,7 @@ def test_the_code_that_has_a_call_without_arguments_runs():
 
 
 def test_the_code_that_has_a_subscript_with_a_string_runs():
+    """Python code with a string inside a subscript is kept whole and evaluated, brackets included."""
     out = []
     omp_function(
         """
