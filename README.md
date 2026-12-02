@@ -60,12 +60,12 @@ Unlike the Numba-based [PyOMP](https://github.com/Python-for-HPC/PyOMP), OMP4Py 
 ## Install
 
 ```bash
-pip install git+https://github.com/citiususc/omp4py.git@openmp-4.5
+pip install git+https://github.com/citiususc/omp4py.git
 ```
 
 > [!NOTE]
-> This installs the **`openmp-4.5` branch**, the latest code, which is where the OpenMP 4.5 work
-> lives. The package **will be published on PyPI with the first release**; until then, install it
+> This installs the **`main` branch**, the latest code.
+> The package **will be published on PyPI with the first release**; until then, install it
 > from GitHub as shown above.
 
 Requires **Python 3.13+**. Programs are correct on any build, but real multithreaded speed-ups need a
