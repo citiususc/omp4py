@@ -4,10 +4,6 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "omp4py"
-<<<<<<< HEAD
-version = "0.2"
-=======
->>>>>>> openmp-4.5
 description = "An OpenMP Implementation for Python"
 license = "GPL-3.0-only"
 authors = [

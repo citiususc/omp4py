@@ -4,16 +4,8 @@
 
 <br>
 
-<<<<<<< HEAD
-If you use **OMP4Py**, please cite the following works:
-* César Piñeiro and Juan C. Pichel. [Unlocking Python Multithreading Capabilities using OpenMP-Based Programming with OMP4Py](https://doi.org/10.1109/CGO68049.2026.11395224). IEEE/ACM International Symposium on Code Generation and Optimization (CGO), 2026.
-* César Piñeiro and Juan C. Pichel. [OMP4Py: A pure Python implementation of OpenMP](https://doi.org/10.1016/j.future.2025.108035). Future Generation Computer Systems, Vol. 175, 2026.
-
-## Features
-=======
 **OpenMP for Python, written as Python.**<br>
 Parallelize loops and code sections with the OpenMP syntax you already know, on free-threaded Python.
->>>>>>> openmp-4.5
 
 [![Python](https://img.shields.io/badge/python-3.13%2B-blue)](https://www.python.org/)
 [![Free-threaded](https://img.shields.io/badge/free--threaded-supported-brightgreen)](https://docs.python.org/3/howto/free-threading-python.html)
