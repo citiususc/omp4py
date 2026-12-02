@@ -1,64 +1,112 @@
+[build-system]
+requires = ["setuptools>=78", "Cython>=3.3.1"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "omp4py"
+<<<<<<< HEAD
 version = "0.2"
+=======
+>>>>>>> openmp-4.5
 description = "An OpenMP Implementation for Python"
-license = { text = "LGPL-3.0-only" }
+license = "GPL-3.0-only"
 authors = [
     { name = "César Pomar", email = "cesaralfredo.pineiro@usc.es" },
     { name = "Juan C. Pichel", email = "juancarlos.pichel@usc.es" },
 ]
 keywords = ["HPC", "OpenMP", "Programming models"]
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.13"
 dependencies = []
+dynamic = ["version"]
 
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX",
+    "Operating System :: Unix",
+    "Operating System :: MacOS",
+    "Programming Language :: Cython",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Programming Language :: Python :: Free Threading",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Software Development",
+    "Topic :: Software Development :: Code Generators",
+    "Topic :: Software Development :: Compilers"
+]
 
-[tool.poetry.group.test.dependencies]
-pytest = "^8.3.5"
-pytest-cov = "^6.0.0"
-tblib = "^3.0.0"
+[project.urls]
+Repository = "https://github.com/citiususc/omp4py.git"
+Issues = "https://github.com/citiususc/omp4py/issues"
+
+[project.optional-dependencies]
+compile = ["setuptools>=78", "Cython>=3.3.1"]
+all = ['omp4py[compile]']
+
+[dependency-groups]
+dev = ["omp4py[all]", "pytest>=9.0.3", "pytest-cov>=7.1.0", "pytest-xdist>=3.8.0", "poethepoet >=0.49.0", "lark[interegular]>=1.3.1"]
+checks = [{ include-group = "dev" }, "ruff>=0.17.1", "ty>=0.0.89"]
+docs = ["sphinx>=9.1.0", "shibuya>=2026.5.19", "myst-parser>=4.0", "sphinxcontrib-mermaid>=2.0.2", "sphinx-design>=0.6.0"]
 
 [tool.pytest.ini_options]
-addopts = "-v --cov --cov-report=html"
-testpaths = [
-    "test",
-]
-timeout = 3
+addopts = "-v --cov --cov-report=html --timeout 10"
+testpaths = ["test"]
 
 [tool.coverage.run]
 branch = true
-include = ["omp4py/*"]
-
+patch = ["subprocess"]
+source_pkgs = ["omp4py"]
 
 [tool.coverage.html]
 directory = "coverage_html_report"
-
 
 [tool.coverage.report]
 show_missing = true
 exclude_also = ["^import", "^from", "^\\s*pass"]
 
+[tool.setuptools.dynamic]
+version = { attr = "omp4py.__version__" }
 
-[tool.poetry]
-requires-poetry = ">=2.0"
-packages = [
-    { include = "omp4py" },
-    { include = "omp4py/cruntime", from = "build/libs", format = "wheel" },
-]
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["omp4py*"]
 
-include = [
-    { path = "omp4py/cruntime", format = "sdist" },
-    { path = "build/libs/omp4py/cruntime/**/*", format = "wheel" },
-]
+[tool.setuptools.package-data]
+"*" = ["*.py", "*.pyx", "*.pxd"]
 
-exclude = [
-    "omp4py/cruntime",
-]
+# Tasks
+[tool.poe.tasks]
+_lark_openmp = "python -m lark.tools.standalone openmp.lark --out openmp_lark.py --propagate_positions --maybe_placeholders"
+_lark_openmp_compound = "python omp4py/core/parser/compound_gen.py"
 
-[tool.poetry.build]
-script = "scripts/compile.py"
+[tool.poe.tasks.lark]
+sequence = ["_lark_openmp", "_lark_openmp_compound"]
+cwd = "omp4py/core/parser"
+help = "Generates Lark parsers"
 
+[tool.poe.tasks.ruff]
+cmd = "ruff check omp4py"
+help = "Run Ruff for code linting"
 
-[build-system]
-requires = ["poetry-core", "setuptools>=78", "Cython>=3.1.0"]
-build-backend = "poetry.core.masonry.api"
+[tool.poe.tasks.ty]
+cmd = "ty check"
+help = "Run Ty for static type checking"
+
+[tool.poe.tasks.docs]
+cmd = "sphinx-build -b html docs html -v"
+help = "Build documentation HTML"
+
+# From here on, everything is for cibuildwheel configuration
+[tool.cibuildwheel]
+build = "cp3??t-*" # Only free-threading builds
+enable = ["cpython-freethreading"] # Enable free-threaded support for CPython 3.13
+
+[tool.cibuildwheel.windows]
+archs = ['auto64'] # Avoid 32-bit Windows builds
+
+[tool.cibuildwheel.macos]
+environment = { MACOSX_DEPLOYMENT_TARGET = "13" }

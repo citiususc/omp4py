@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=78"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "omp4py-bench"
+version = "1.0"
+description = "Benchmarks for OpenMP in Python: OMP4Py (with and without types) and PyOMP"
+license = "GPL-3.0-only"
+authors = [
+    { name = "César Pomar", email = "cesaralfredo.pineiro@usc.es" },
+    { name = "Juan C. Pichel", email = "juancarlos.pichel@usc.es" },
+]
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "numpy>=1.26",
+    "networkx>=3.3",  # the `graphc` benchmark
+    "psutil>=6",  # the number of physical cores
+]
+
+[project.optional-dependencies]
+omp4py = ["omp4py[all]"]
+pyomp = ["pyomp"]
+mpi = ["mpi4py>=4.0"]
+
+[dependency-groups]
+test = ["pytest>=8"]
+
+[project.scripts]
+omp4py-bench = "omp4py_bench.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
