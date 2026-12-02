@@ -6,9 +6,8 @@ integral, whose exact value is known.
 
 from omp4py_bench.core.benchmark import Benchmark, close
 
-# n: points of the integration. Every class is four times the work of the one before, except S, which is small
-# enough for the sequential version in plain Python.
-_N = {"S": 10_000_000, "W": 400_000_000, "A": 1_600_000_000, "B": 6_400_000_000, "C": 25_600_000_000}
+# n: points of the integration. Every class is eight times the work of the one before.
+_N = {"S": 8_000_000, "W": 64_000_000, "A": 512_000_000, "B": 4_096_000_000, "C": 32_768_000_000}
 
 _EXACT = 0.49936338107645674464
 

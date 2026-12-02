@@ -24,7 +24,7 @@ omp4py-bench run pi mandelbrot --size A      # two benchmarks, size A
 | Implementation | Python it needs | Notes |
 | --- | --- | --- |
 | OMP4Py | 3.13+ free-threaded | the code without types |
-| OMP4Py typed | 3.13+ free-threaded | the same code with type annotations, for the Cython compiler |
+| OMP4Py typed | 3.13+ free-threaded | the same code with type annotations, for the Cython compiler (only measured with `--compile`) |
 | PyOMP | 3.13 to 3.14 (also `3.14t`), Linux or macOS | the syntax of PyOMP differs, so it has its own version of every program |
 | sequential | any | the reference that every result is compared with |
 
@@ -58,16 +58,16 @@ library); without them it is skipped. See the README of the `benchmarks` folder.
 
 ## Sizes, threads and results
 
-* **Sizes**: five classes, `S`, `W`, `A`, `B` and `C`, as in the NAS benchmarks (each has about four times the work of
+* **Sizes**: five classes, `S`, `W`, `A`, `B` and `C`, as in the NAS benchmarks (each has about eight times the work of
   the one before). `--size auto`, the default, picks for every benchmark the biggest class that takes about
   `--target` seconds (5 by default) on this machine. `--set pi.n=300000000` changes one parameter.
 * **Threads**: `--threads auto` measures 1, the powers of two and the number of cores. Use `--cores N` for the number of
   *physical* cores if it is not detected right (`psutil` detects them), and do not use more threads than
   cores.
 * **Modes**: OMP4Py runs `pure` (runtime in Python, `--pure`), `hybrid` (native runtime, the default) or `compiled`
-  (`--compile yes`, the code is compiled with Cython too). Every row of the tables says its mode, and the report has
+  (`--compile`, the code is compiled with Cython too); `--pure` and `--compile` exclude each other. Every row of the tables says its mode, and the report has
   `GAINS` (what the runtime, the compiler and the types give) and `SCALABILITY` tables. The typed version is the one
-  that gains most from the compiler.
+  that gains most from the compiler, and it is only measured with `--compile`.
 * **Results**: every implementation runs in a process of its own and is checked against the sequential result, so a
   crash or a wrong result is reported and the rest goes on. `--output file.json` saves the results.
 

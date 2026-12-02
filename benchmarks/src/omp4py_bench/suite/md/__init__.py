@@ -17,13 +17,13 @@ import numpy as np
 from omp4py_bench.core.benchmark import Benchmark, close
 from omp4py_bench.suite.md._common import BOX, ND
 
-# n: particles. steps: time steps. Work: n^2 * steps. Every class is about four times the work of the one before.
+# n: particles. steps: time steps. Work: n^2 * steps. Every class has twice the particles and twice the steps: eight times the work of the one before.
 _CLASSES = {
-    "S": {"n": 250, "steps": 8, "seed": 0},
-    "W": {"n": 500, "steps": 100, "seed": 0},
-    "A": {"n": 1000, "steps": 100, "seed": 0},
-    "B": {"n": 2000, "steps": 100, "seed": 0},
-    "C": {"n": 4000, "steps": 100, "seed": 0},
+    "S": {"n": 300, "steps": 22, "seed": 0},
+    "W": {"n": 600, "steps": 45, "seed": 0},
+    "A": {"n": 1200, "steps": 90, "seed": 0},
+    "B": {"n": 2400, "steps": 180, "seed": 0},
+    "C": {"n": 4800, "steps": 360, "seed": 0},
 }
 
 

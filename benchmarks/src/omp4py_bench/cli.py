@@ -88,6 +88,11 @@ def _parser() -> argparse.ArgumentParser:
         metavar="SECONDS",
         help="kill an implementation that takes longer than this for one benchmark (default: no limit)",
     )
+    run.add_argument(
+        "--skip-memory",
+        action="store_true",
+        help="when no benchmark is named, leave out the ones whose memory grows a lot with the class (`list` says which)",
+    )
     run.add_argument("--no-verify", action="store_true", help="do not compare the results with the sequential ones")
     run.add_argument("--output", metavar="FILE", help="write the results to a JSON file, to join them with `report`")
     run.add_argument("--quiet", action="store_true", help="print only the tables")
@@ -140,6 +145,10 @@ def _list() -> None:
         for size, params in bench.classes.items():
             print(f"{'':<12}class {size}: " + ", ".join(f"{k}={v:,}" if isinstance(v, int) else f"{k}={v}"
                                                       for k, v in params.items()))
+        if bench.memory:
+            print(f"{'':<12}its memory grows a lot with the class (`run --skip-memory` leaves it out)")
+        for param, reason in bench.fixed.items():
+            print(f"{'':<12}{param} cannot be changed: {reason}")
         for backend, reason in bench.unsupported.items():
             print(f"{'':<12}not supported by {backend}: {reason}")
         print()
@@ -154,6 +163,13 @@ def _sections(text: str) -> list[str]:
         msg = f"unknown section {unknown[0]!r} (sections: {', '.join(report.SECTIONS)})"
         raise SystemExit(msg)
     return chosen
+
+
+def _default_names(skip_memory: bool) -> list[str]:  # noqa: FBT001
+    """Give the benchmarks that `run` runs when none is named: all but the MPI ones (they are named), and the ones that
+    need a lot of memory if `skip_memory`."""
+    benchmarks = [suite.get(name) for name in suite.names()]
+    return [b.name for b in benchmarks if not b.in_process and not (skip_memory and b.memory)]
 
 
 def _backends(keys: str, compiled: bool, skip: bool = False) -> list[Backend]:  # noqa: FBT001, FBT002
@@ -192,7 +208,7 @@ def _run(args: argparse.Namespace) -> None:
     physical = info["physical_cores"]
     threads = machine.thread_counts(physical) if args.threads == "auto" else sorted({int(n) for n in args.threads.split(",")})
     backends = _backends(args.backends, args.compile, skip=True)
-    names = args.benchmarks or [n for n in suite.names() if not suite.get(n).in_process]  # the MPI ones are named
+    names = args.benchmarks or _default_names(args.skip_memory)
     root = True
     if any(suite.get(name).in_process for name in names if name in suite.names()) and mpi.available():
         root = mpi.is_root()
@@ -204,6 +220,10 @@ def _run(args: argparse.Namespace) -> None:
     for name in overrides:
         if name not in suite.names():
             raise SystemExit(f"--set: there is no benchmark {name!r}")
+        try:
+            suite.get(name).parameters("S", overrides[name])
+        except KeyError as error:
+            raise SystemExit(f"--set: {error.args[0]}") from None
     print(report.machine_header(info, threads))
     for backend in backends:
         state = "ready" if not backend.reason else f"not available ({backend.reason})"

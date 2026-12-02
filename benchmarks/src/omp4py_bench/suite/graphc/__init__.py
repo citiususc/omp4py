@@ -12,13 +12,13 @@ import networkx as nx
 
 from omp4py_bench.core.benchmark import Benchmark, close
 
-# n: nodes. m: edges that each new node adds. The work is about n * m**2 * log(n): a class has four times the nodes.
+# n: nodes. m: edges that each new node adds. The work is about n * m**2 * log(n): a class has eight times the nodes.
 _CLASSES = {
-    "S": {"n": 4000, "m": 10, "seed": 42},
-    "W": {"n": 16000, "m": 10, "seed": 42},
-    "A": {"n": 64000, "m": 10, "seed": 42},
-    "B": {"n": 256000, "m": 10, "seed": 42},
-    "C": {"n": 1024000, "m": 10, "seed": 42},
+    "S": {"n": 12000, "m": 10, "seed": 42},
+    "W": {"n": 96000, "m": 10, "seed": 42},
+    "A": {"n": 768000, "m": 10, "seed": 42},
+    "B": {"n": 6144000, "m": 10, "seed": 42},
+    "C": {"n": 49152000, "m": 10, "seed": 42},
 }
 
 
@@ -40,6 +40,7 @@ BENCHMARK = Benchmark(
     directives=("parallel for", "schedule(dynamic, chunk)"),
     classes=_CLASSES,
     meanings={"n": "nodes of the graph", "m": "edges added with each new node", "seed": "seed of the graph"},
+    memory=True,
     work=lambda params: params["n"] * params["m"] ** 2 * math.log(params["n"]),
     make_inputs=_make_inputs,
     check=_check,

@@ -8,13 +8,13 @@ smaller the tasks.
 from omp4py_bench.core.benchmark import Benchmark
 
 # n: the number to compute. cutoff: calls with n <= cutoff do not create tasks. The work grows by 1.6 with each n, so
-# three more is about four times the work. Every class has about 1200 tasks (n - cutoff = 14).
+# four more is about seven times the work. Every class has about 1200 tasks (n - cutoff = 14).
 _CLASSES = {
-    "S": {"n": 27, "cutoff": 13},
+    "S": {"n": 36, "cutoff": 22},
     "W": {"n": 40, "cutoff": 26},
-    "A": {"n": 43, "cutoff": 29},
-    "B": {"n": 46, "cutoff": 32},
-    "C": {"n": 49, "cutoff": 35},
+    "A": {"n": 44, "cutoff": 30},
+    "B": {"n": 48, "cutoff": 34},
+    "C": {"n": 52, "cutoff": 38},
 }
 
 

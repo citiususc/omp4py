@@ -16,13 +16,13 @@ import numpy as np
 
 from omp4py_bench.core.benchmark import Benchmark, close
 
-# n: unknowns. iterations: Jacobi sweeps, always the same number. Work: n^2 * iterations (four times per class).
+# n: unknowns. iterations: Jacobi sweeps. Work: n^2 * iterations (eight times per class: twice the unknowns and twice the sweeps).
 _CLASSES = {
-    "S": {"n": 300, "iterations": 60, "seed": 0},
-    "W": {"n": 1000, "iterations": 1000, "seed": 0},
-    "A": {"n": 2000, "iterations": 1000, "seed": 0},
-    "B": {"n": 4000, "iterations": 1000, "seed": 0},
-    "C": {"n": 8000, "iterations": 1000, "seed": 0},
+    "S": {"n": 300, "iterations": 320, "seed": 0},
+    "W": {"n": 1000, "iterations": 230, "seed": 0},
+    "A": {"n": 2000, "iterations": 460, "seed": 0},
+    "B": {"n": 4000, "iterations": 920, "seed": 0},
+    "C": {"n": 8000, "iterations": 1840, "seed": 0},
 }
 
 # The diagonal is this factor times the sum of the other entries of its row: the iteration converges like

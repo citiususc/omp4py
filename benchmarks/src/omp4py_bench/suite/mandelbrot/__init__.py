@@ -6,8 +6,9 @@ it is the typical loop where a dynamic schedule beats a static one. It is measur
 
 from omp4py_bench.core.benchmark import Benchmark
 
-# n: points per side. max_iter: iterations after which a point is inside the set. Each class has four times the points.
-_N = {"S": 256, "W": 512, "A": 1024, "B": 2048, "C": 4096}
+# n: points per side. max_iter: iterations after which a point is inside the set. Every class has twice the points per
+# side and twice the iterations: about eight times the work of the one before.
+_N = {"S": (256, 600), "W": (512, 1200), "A": (1024, 2400), "B": (2048, 4800), "C": (4096, 9600)}
 
 
 def _same(a: tuple[int, int], b: tuple[int, int]) -> bool:
@@ -21,9 +22,13 @@ def _benchmark(name: str, schedule: str) -> Benchmark:
         title=f"Mandelbrot ({schedule} schedule)",
         description="Escape iterations of an n x n grid of the complex plane: irregular work in the rows of a loop.",
         directives=("parallel for", "reduction(+)", f"schedule({schedule}{', chunk' if schedule == 'dynamic' else ''})"),
+        fixed={
+            "schedule": "it is what tells this benchmark from its static and dynamic versions (see `list`)",
+            **({} if schedule == "dynamic" else {"chunk": "it only matters with a dynamic schedule"}),
+        },
         classes={
-            size: {"n": n, "max_iter": 500, "schedule": schedule, "chunk": 1 if schedule == "dynamic" else 0}
-            for size, n in _N.items()
+            size: {"n": n, "max_iter": it, "schedule": schedule, "chunk": 1 if schedule == "dynamic" else 0}
+            for size, (n, it) in _N.items()
         },
         meanings={
             "n": "points per side",

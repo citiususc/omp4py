@@ -9,13 +9,13 @@ import numpy as np
 
 from omp4py_bench.core.benchmark import Benchmark
 
-# words: words of the text. vocab: different words that can appear. A class has four times the words.
+# words: words of the text. vocab: different words that can appear. A class has eight times the words.
 _CLASSES = {
-    "S": {"words": 400_000, "vocab": 20_000, "seed": 0},
-    "W": {"words": 3_200_000, "vocab": 50_000, "seed": 0},
-    "A": {"words": 12_800_000, "vocab": 100_000, "seed": 0},
-    "B": {"words": 51_200_000, "vocab": 200_000, "seed": 0},
-    "C": {"words": 204_800_000, "vocab": 400_000, "seed": 0},
+    "S": {"words": 5_000_000, "vocab": 20_000, "seed": 0},
+    "W": {"words": 40_000_000, "vocab": 50_000, "seed": 0},
+    "A": {"words": 320_000_000, "vocab": 100_000, "seed": 0},
+    "B": {"words": 2_560_000_000, "vocab": 200_000, "seed": 0},
+    "C": {"words": 20_480_000_000, "vocab": 400_000, "seed": 0},
 }
 _WORDS_PER_LINE = 10
 _BLOCK = 2_000_000  # words generated at a time, to keep the memory of the generator low
@@ -63,6 +63,7 @@ BENCHMARK = Benchmark(
     directives=("parallel", "for", "critical"),
     classes=_CLASSES,
     meanings={"words": "words of the text", "vocab": "different words that can appear", "seed": "seed of the text"},
+    memory=True,
     work=lambda params: params["words"],
     make_inputs=_make_inputs,
     check=_check,

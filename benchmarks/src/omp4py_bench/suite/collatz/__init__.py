@@ -9,14 +9,17 @@ import math
 
 from omp4py_bench.core.benchmark import Benchmark
 
-# n: the starting numbers are 1 .. n - 1. The work of a class is about ten times the one before.
-_N = {"S": 100_000, "W": 1_000_000, "A": 10_000_000, "B": 100_000_000, "C": 1_000_000_000}
+# n: the starting numbers are 1 .. n - 1. The work of a class is about eight times the one before (the last one, ten).
+_N = {"S": 200_000, "W": 1_600_000, "A": 12_800_000, "B": 100_000_000, "C": 1_000_000_000}
 
-_KNOWN = {  # n: (start, terms) from Project Euler 14 and the OEIS A006877
+_KNOWN = {  # n: (start, terms) from Project Euler 14 and the OEIS A006877; 200k, 1.6M and 12.8M with numpy, all at once
     10_000: (6171, 262),
     100_000: (77031, 351),
+    200_000: (156159, 383),
     1_000_000: (837799, 525),
+    1_600_000: (1501353, 531),
     10_000_000: (8400511, 686),
+    12_800_000: (11200681, 689),
     100_000_000: (63728127, 950),
     1_000_000_000: (670617279, 987),
 }
@@ -35,6 +38,10 @@ def _benchmark(name: str, schedule: str) -> Benchmark:
         title=f"Longest Collatz chain ({schedule} schedule)",
         description="Starting number below n with the longest Collatz chain: integer work of very uneven size.",
         directives=("parallel for", "reduction(max)", f"schedule({schedule}{', chunk' if schedule == 'dynamic' else ''})"),
+        fixed={
+            "schedule": "it is what tells this benchmark from its static and dynamic versions (see `list`)",
+            **({} if schedule == "dynamic" else {"chunk": "it only matters with a dynamic schedule"}),
+        },
         classes={
             size: {"n": n, "schedule": schedule, "chunk": 256 if schedule == "dynamic" else 0} for size, n in _N.items()
         },

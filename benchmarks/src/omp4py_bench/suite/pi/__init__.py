@@ -8,8 +8,8 @@ import math
 
 from omp4py_bench.core.benchmark import Benchmark, close
 
-# n: iterations. Every class is four times the work of the one before.
-_N = {"S": 2_000_000, "W": 20_000_000, "A": 200_000_000, "B": 2_000_000_000, "C": 20_000_000_000}
+# n: iterations. Every class is about eight times the work of the one before.
+_N = {"S": 16_000_000, "W": 128_000_000, "A": 1_000_000_000, "B": 8_000_000_000, "C": 64_000_000_000}
 
 
 def _check(result: float, params: dict) -> str | None:
@@ -23,6 +23,10 @@ def _benchmark(name: str, schedule: str) -> Benchmark:
         title=f"Pi ({schedule} schedule)",
         description="Riemann sum of 4 / (1 + x^2) over [0, 1]: a loop of simple float operations and a reduction.",
         directives=("parallel for", "reduction(+)", f"schedule({schedule}{', chunk' if schedule == 'dynamic' else ''})"),
+        fixed={
+            "schedule": "it is what tells this benchmark from its static and dynamic versions (see `list`)",
+            **({} if schedule == "dynamic" else {"chunk": "it only matters with a dynamic schedule"}),
+        },
         classes={size: {"n": n, "schedule": schedule, "chunk": 4096} for size, n in _N.items()},
         meanings={"n": "iterations", "schedule": "loop schedule", "chunk": "chunk size of the dynamic schedule"},
         work=lambda params: params["n"],

@@ -405,3 +405,27 @@ def test_report_says_what_every_file_was_measured_with(tmp_path, capsys):
     assert "3.12.0" in lines["pyomp.json"] and "on" in lines["pyomp.json"] and "PyOMP [jit]" in lines["pyomp.json"]
     cli.main(["report", pure, "--sections", "summary"])
     assert "ENVIRONMENTS" not in capsys.readouterr().out
+
+
+def test_a_parameter_that_defines_the_benchmark_cannot_be_changed():
+    pi = suite.get("pi")
+    assert pi.parameters("S", {"n": 5})["n"] == 5
+    with pytest.raises(KeyError, match="cannot change 'schedule'"):
+        pi.parameters("S", {"schedule": "dynamic"})
+    with pytest.raises(KeyError, match="cannot change 'chunk'"):
+        pi.parameters("S", {"chunk": 8})
+    assert suite.get("pi-dynamic").parameters("S", {"chunk": 8})["chunk"] == 8, "it matters with a dynamic schedule"
+    with pytest.raises(KeyError, match="cannot change 'schedule'"):
+        suite.get("pi-dynamic").parameters("S", {"schedule": "static"})
+
+
+def test_set_stops_before_running_when_a_parameter_cannot_be_changed():
+    with pytest.raises(SystemExit, match="cannot change 'schedule'"):
+        cli.main(["run", "pi", "--set", "pi.schedule=dynamic"])
+    with pytest.raises(SystemExit, match="no parameter 'nothing'"):
+        cli.main(["run", "pi", "--set", "pi.nothing=1"])
+
+
+def test_list_says_what_cannot_be_changed(capsys):
+    cli.main(["list"])
+    assert "schedule cannot be changed" in capsys.readouterr().out

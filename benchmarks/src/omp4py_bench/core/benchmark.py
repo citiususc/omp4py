@@ -44,6 +44,10 @@ class Benchmark:
         same: Tells whether two summaries of the same inputs are the same (within a tolerance).
         show: Short text for a result, to print in the reports.
         unsupported: Reason why a backend cannot run the benchmark, by backend key.
+        fixed: Parameters that the user cannot change with `--set`, with the reason (they are what defines the
+            benchmark, or the implementations do not use them in it).
+        memory: `True` if the memory that it needs grows a lot with the class (the data are objects of Python or a graph),
+            so that `run --skip-memory` leaves it out.
         notes: Anything else that the user should know.
         requires: Python packages that the benchmark needs and are optional (`mpi4py`); it is skipped without them.
         in_process: `True` if the benchmark has to run in the process that is launched (an MPI program: `mpirun` starts
@@ -65,6 +69,8 @@ class Benchmark:
     same: Callable[[Any, Any], bool] = lambda a, b: a == b  # noqa: E731
     show: Callable[[Any], str] = str
     unsupported: Mapping[str, str] = field(default_factory=dict)
+    fixed: Mapping[str, str] = field(default_factory=dict)
+    memory: bool = False
     notes: str = ""
     package: str = ""
     requires: tuple[str, ...] = ()
@@ -86,7 +92,7 @@ class Benchmark:
             The parameters.
 
         Raises:
-            KeyError: If the class or a parameter does not exist.
+            KeyError: If the class or a parameter does not exist, or the parameter cannot be changed.
         """
         if size not in self.classes:
             msg = f"{self.name} has no class {size!r} (classes: {', '.join(self.classes)})"
@@ -95,6 +101,9 @@ class Benchmark:
         for key, value in (overrides or {}).items():
             if key not in params:
                 msg = f"{self.name} has no parameter {key!r} (parameters: {', '.join(params)})"
+                raise KeyError(msg)
+            if key in self.fixed:
+                msg = f"{self.name} cannot change {key!r}: {self.fixed[key]}"
                 raise KeyError(msg)
             params[key] = value
         return params

@@ -28,6 +28,7 @@ def test_the_classes_have_the_same_parameters_and_grow(name):
     assert len(keys) == 1, "every class needs the same parameters"
     works = [bench.work(bench.classes[size]) for size in bench.classes]
     assert all(a < b for a, b in zip(works, works[1:])), "each class has to be more work than the one before"
+    assert all(5 <= b / a <= 12 for a, b in zip(works, works[1:])), "each class has about eight times the work"
     assert set(bench.meanings) >= set(bench.classes["S"]), "every parameter needs a meaning"
 
 
@@ -91,3 +92,14 @@ def test_the_parameters_can_be_changed_and_a_wrong_one_is_refused():
 def test_an_unknown_benchmark_is_refused():
     with pytest.raises(KeyError, match="no benchmark"):
         suite.get("nothing")
+
+
+def test_the_benchmarks_that_need_a_lot_of_memory_can_be_left_out():
+    from omp4py_bench import cli
+
+    everything = cli._default_names(skip_memory=False)
+    lean = cli._default_names(skip_memory=True)
+    heavy = {name for name in everything if suite.get(name).memory}
+    assert {"qsort", "maze", "graphc", "wordcount"} <= heavy
+    assert set(lean) == set(everything) - heavy
+    assert "jacobi-mpi" not in everything, "the MPI benchmarks are only run when they are named"

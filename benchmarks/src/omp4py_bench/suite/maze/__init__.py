@@ -40,13 +40,13 @@ import numpy as np
 from omp4py_bench.core.benchmark import Benchmark
 
 # n: cells per side. tile: cells per side of a tile. grain: cells walked before a task is split. seed: random seed.
-# A class has four times the cells of the previous one.
+# A class has about eight times the cells of the previous one (n is a multiple of the tile).
 _CLASSES = {
-    "S": {"n": 2048, "tile": 64, "grain": 4000, "seed": 1},
-    "W": {"n": 4096, "tile": 64, "grain": 4000, "seed": 1},
-    "A": {"n": 8192, "tile": 64, "grain": 4000, "seed": 1},
-    "B": {"n": 16384, "tile": 64, "grain": 4000, "seed": 1},
-    "C": {"n": 32768, "tile": 64, "grain": 4000, "seed": 1},
+    "S": {"n": 1152, "tile": 64, "grain": 4000, "seed": 1},
+    "W": {"n": 3264, "tile": 64, "grain": 4000, "seed": 1},
+    "A": {"n": 9216, "tile": 64, "grain": 4000, "seed": 1},
+    "B": {"n": 26112, "tile": 64, "grain": 4000, "seed": 1},
+    "C": {"n": 73728, "tile": 64, "grain": 4000, "seed": 1},
 }
 _POOL = 8  # different tiles that are combined in a maze
 
@@ -186,6 +186,7 @@ BENCHMARK = Benchmark(
         "grain": "cells that a task walks before it hands the other branches of the next junction to new tasks",
         "seed": "seed of the maze",
     },
+    memory=True,
     work=lambda params: params["n"] ** 2,
     make_inputs=_make_inputs,
     check=_check,

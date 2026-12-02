@@ -13,7 +13,8 @@ import numpy as np
 from omp4py_bench.core.benchmark import Benchmark, close
 
 # n: numbers to sort. limit: calls with more than `limit` elements create tasks (n // 128).
-_N = {"S": 200_000, "W": 1_000_000, "A": 4_000_000, "B": 16_000_000, "C": 64_000_000}
+# Every class has eight times the numbers of the one before.
+_N = {"S": 300_000, "W": 2_400_000, "A": 19_200_000, "B": 153_600_000, "C": 1_228_800_000}
 
 
 def _make_inputs(params: dict) -> dict:
@@ -45,6 +46,7 @@ BENCHMARK = Benchmark(
     directives=("parallel", "single", "task"),
     classes={size: {"n": n, "limit": n // 128, "seed": 42} for size, n in _N.items()},
     meanings={"n": "numbers to sort", "limit": "calls with more elements than this create tasks", "seed": "random seed"},
+    memory=True,
     work=lambda params: params["n"] * math.log2(params["n"]),
     make_inputs=_make_inputs,
     check=_check,

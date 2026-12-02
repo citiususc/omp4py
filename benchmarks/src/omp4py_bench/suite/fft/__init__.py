@@ -16,13 +16,13 @@ import numpy as np
 
 from omp4py_bench.core.benchmark import Benchmark, close
 
-# ln2: log2 of the number of complex values. reps: forward + back round trips. Every class is about four times the work.
+# ln2: log2 of the number of complex values. reps: forward + back round trips. Every class is about eight times the work.
 _CLASSES = {
-    "S": {"ln2": 12, "reps": 1, "seed": 331},
-    "W": {"ln2": 18, "reps": 23, "seed": 331},
-    "A": {"ln2": 20, "reps": 20, "seed": 331},
-    "B": {"ln2": 22, "reps": 18, "seed": 331},
-    "C": {"ln2": 24, "reps": 17, "seed": 331},
+    "S": {"ln2": 16, "reps": 2, "seed": 331},
+    "W": {"ln2": 18, "reps": 3, "seed": 331},
+    "A": {"ln2": 20, "reps": 6, "seed": 331},
+    "B": {"ln2": 22, "reps": 12, "seed": 331},
+    "C": {"ln2": 24, "reps": 24, "seed": 331},
 }
 
 

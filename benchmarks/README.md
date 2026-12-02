@@ -137,10 +137,11 @@ Without names it runs every benchmark **except `jacobi-mpi`**, which is only run
 | `--cores N` | Number of physical cores, if they are not detected right. |
 | `--backends seq,omp4py,omp4py_typed,pyomp` | Implementations to run (default: all but `seq`). Add `seq` to time the sequential reference. `omp4py_typed` is only measured with `--compile` (the types matter only to the compiler), so without it `run` leaves it out and says so. |
 | `--repeats N` | Repetitions of every measure; the best time is the one that counts (default 3). |
-| `--set BENCH.PARAM=VALUE` | Change one parameter, for example `--set pi.n=300000000`. Repeat it for several. |
+| `--set BENCH.PARAM=VALUE` | Change one parameter of a benchmark (`list` shows them), for example `--set pi.n=300000000`. Repeat it for several. The value is a Python literal (`4`, `0.5`, `'text'`) or plain text. A parameter that defines the benchmark cannot be changed: the `schedule` of `pi`, `mandelbrot` and `collatz` (it is what tells their static and dynamic versions apart) and the `chunk` of the static ones. `list` says which, and `run` stops with an error. |
 | `--pure` | `pure` mode: the OMP4Py runtime written in Python (the same as `OMP4PY_PURE=1`). See [Modes of OMP4Py](#modes-of-omp4py). |
 | `--compile` | `compiled` mode: compile the OMP4Py kernels with Cython (it stops if it cannot) and measure the typed implementation too. It cannot be given with `--pure`. Without either, OMP4Py runs in `hybrid` mode. |
 | `--timeout SECONDS` | Kill an implementation that takes more than this in one benchmark. |
+| `--skip-memory` | When no benchmark is named, leave out the ones whose memory grows a lot with the class (`qsort`, `maze`, `graphc` and `wordcount`; `list` says which). They are run by default. |
 | `--no-verify` | Do not check the implementations against the sequential one first. |
 | `--output FILE` | Save the results in a JSON file, to join them with `report`. |
 | `--quiet` | Print only the tables. |
@@ -161,16 +162,22 @@ rest goes on.
 
 ## Sizes
 
-As in the NAS benchmarks, every benchmark has five size classes, from `S` to `C`. Each class has about four times the
-work of the one before:
+As in the NAS benchmarks, every benchmark has five size classes, from `S` to `C`. Each class has about **eight times the
+work** of the one before, and the classes are balanced between the benchmarks: the sequential Python code takes about the
+same time in all of them in a class (`S` about 1 s, `W` about 8 s, `A` about 1 minute, `B` about 8 minutes and `C` about
+an hour). A benchmark that takes less than a second in Python is too sensitive to the noise of the machine, which is why
+`S` is not smaller.
 
-| Class | Use |
-| --- | --- |
-| `S` | Small: a few seconds even in plain Python. It is also the size used to **verify** the implementations. |
-| `W` | Workstation. |
-| `A` | A laptop or a desktop. |
-| `B` | A large desktop or a node of a cluster. |
-| `C` | A big node. It can need many gigabytes of memory. |
+| Class | Sequential Python | Use |
+| --- | --- | --- |
+| `S` | about 1 s | Small, and the size used to **verify** the implementations (it runs the sequential code and the implementation once). |
+| `W` | about 8 s | Workstation: all the modes with several repetitions in a few hours. |
+| `A` | about 1 min | A laptop or a desktop, or the compiled modes with many threads. |
+| `B` | about 8 min | A large desktop or a node of a cluster. |
+| `C` | about 1 hour | A big node. The memory of `qsort`, `maze`, `graphc` and `wordcount` grows with the class and can be hundreds of gigabytes (`--skip-memory` leaves them out). |
+
+The compiled and typed code is 30 to 1000 times faster than the Python one, so with a class that suits the Python modes
+its times are short: use a class `A` or `B` to measure how the compiled typed code and PyOMP scale with many threads.
 
 `omp4py-bench list` prints the parameters of every class. You can change any of them with `--set`.
 
@@ -191,9 +198,9 @@ and scales:
    `time(S) / threads * work(X) / work(S)`.
 5. **It takes the biggest class whose estimate is not above `--target`**, and `S` if none is.
 
-An example: if `S` takes 0.25 s with one thread, the run measures up to 8 threads and `--target` is 5, the estimate
-with 8 threads is `0.25 s / 8 = 31 ms` for `S`, and each class has four times the work of the one before:
-`W` 0.12 s, `A` 0.5 s, `B` 2 s and `C` 8 s. `C` is above 5 s, so it takes `B`.
+An example: if `S` takes 0.25 s with one thread (a fast implementation), the run measures up to 8 threads and `--target`
+is 5, the estimate with 8 threads is `0.25 s / 8 = 31 ms` for `S`, and each class has eight times the work of the one
+before: `W` 0.25 s, `A` 2 s, `B` 16 s and `C` 128 s. `B` is above 5 s, so it takes `A`.
 
 Things to know:
 
@@ -552,7 +559,7 @@ several ways, as `pi` and `pi-dynamic`) with:
 | Field | Meaning |
 | --- | --- |
 | `name`, `title`, `description`, `directives` | What the reports print. |
-| `classes` | The parameters of `S`, `W`, `A`, `B` and `C` (same keys in all of them, about 4× the work each). |
+| `classes` | The parameters of `S`, `W`, `A`, `B` and `C` (same keys in all of them, about 8× the work each). |
 | `meanings` | What each parameter is. |
 | `work(params)` | A number proportional to the time: it is how `--size auto` guesses the time of a class. |
 | `make_inputs(params)` | Builds the inputs (the same for every implementation; use the seeds in the parameters). |

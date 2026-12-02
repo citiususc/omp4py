@@ -9,8 +9,8 @@ import numpy as np
 
 from omp4py_bench.core.benchmark import Benchmark, close
 
-# n: size of the matrix. The work grows with n^3, so every class (n x 1.59) has about four times the work.
-_N = {"S": 240, "W": 600, "A": 950, "B": 1500, "C": 2400}
+# n: size of the matrix. The work grows with n^3, so a class with twice the n has eight times the work.
+_N = {"S": 250, "W": 500, "A": 1000, "B": 2000, "C": 4000}
 
 
 def _make_inputs(params: dict) -> dict:
