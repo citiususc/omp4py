@@ -40,6 +40,8 @@ cdef class TaskQueue:
 
     cdef object steal_if(self, object ancestor)
 
+    cdef bint has_descendant(self, object ancestor) except -1
+
     cdef pyint size(self) noexcept
 
     cdef pyint stealable(self) noexcept

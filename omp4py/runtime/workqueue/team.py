@@ -34,7 +34,7 @@ import cython
 
 # BEGIN_CYTHON_IMPORTS
 from omp4py.runtime.lowlevel.atomic import AtomicFlag, AtomicInt, AtomicObject
-from omp4py.runtime.lowlevel.cpu import cpu_yield
+from omp4py.runtime.lowlevel.cpu import cpu_safepoint, cpu_yield
 from omp4py.runtime.lowlevel.mutex import Event
 from omp4py.runtime.workqueue.queue import TaskQueue
 from omp4py.runtime.workqueue.rng import Rng
@@ -188,6 +188,7 @@ _SPIN_PASSIVE = 40
 _YIELD_PASSIVE = 10
 _SPIN_ACTIVE = 20000
 _YIELD_ACTIVE = 1000
+_SAFEPOINT_MASK = 15
 
 
 class Epoch:
@@ -536,7 +537,7 @@ class Team:
         self.sleepers.wait(event)
         return 0
 
-    def wait_children(self, tid: pyint, children: AtomicInt, spins: pyint, active: bool) -> pyint:
+    def wait_children(self, tid: pyint, children: AtomicInt, spins: pyint, active: bool, ancestor: object) -> pyint:
         """Wait a bit because a task that waits for its children has nothing to execute: spin, yield, then sleep.
 
         The last child that ends wakes the thread up (see `wake`).
@@ -546,6 +547,7 @@ class Team:
             children (AtomicInt): Unfinished children of the task that waits.
             spins (pyint): Number of times that the thread has looked for tasks in a row.
             active (bool): Value of the wait policy: `True` spins for longer before it sleeps.
+            ancestor (object): The task that waits.
 
         Returns:
             pyint: The number to give next time.
@@ -554,9 +556,8 @@ class Team:
         if spins >= 0:
             return spins
         event: Event = self.sleepers.prepare(tid)
-        # Either the last child ended before the thread published its event, or other threads have tasks that can
-        # be stolen and one may be a descendant of the task that waits: it does not sleep, it keeps looking
-        if children.get() == 0 or self._has_work(tid):
+        # Passive: only a descendant of the waiting task is work for this thread. Active: any task is.
+        if children.get() == 0 or (self._has_work(tid) if active else self._has_descendant(tid, ancestor)):
             if self.sleepers.cancel(tid):
                 self.sleepers.wake_one(tid)
             return _SPIN_ACTIVE if active else _SPIN_PASSIVE
@@ -576,6 +577,9 @@ class Team:
         spin: pyint = _SPIN_ACTIVE if active else _SPIN_PASSIVE
         spins += 1
         if spins <= spin:
+            # A spinning thread runs no Python code: this lets a stop-the-world of the interpreter go on
+            if (spins & _SAFEPOINT_MASK) == 0:
+                cpu_safepoint()
             return spins
         if spins <= spin + (_YIELD_ACTIVE if active else _YIELD_PASSIVE):
             cpu_yield()
@@ -593,6 +597,22 @@ class Team:
         new_event = Event.new()
         old_event: Event = cython.cast(Event, self.event.exchange(new_event))
         old_event.notify()
+
+    def _has_descendant(self, tid: pyint, ancestor: object) -> bool:
+        """Tell whether a thread other than the given one has a task that `steal_descendant` would take.
+
+        Args:
+            tid (pyint): Number of the thread that asks.
+            ancestor (object): The task that waits.
+
+        Returns:
+            bool: `True` if the oldest task of the shared zone of some queue descends from `ancestor`.
+        """
+        i: pyint
+        for i in range(self.parties):  # noqa: SIM110
+            if i != tid and _q_stealable(self, i) > 0 and _q_has_descendant(self, i, ancestor):
+                return True
+        return False
 
     def _has_work(self, tid: pyint) -> bool:
         """Tell whether a thread other than the given one has a task that can be stolen.

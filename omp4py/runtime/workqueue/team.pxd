@@ -28,6 +28,7 @@ cdef pyint _SPIN_PASSIVE
 cdef pyint _YIELD_PASSIVE
 cdef pyint _SPIN_ACTIVE
 cdef pyint _YIELD_ACTIVE
+cdef pyint _SAFEPOINT_MASK
 
 
 @cython.final
@@ -76,7 +77,7 @@ cdef class Team:
 
     cdef pyint idle(self, pyint tid, pyint number, Epoch epoch, pyint spins, bint active, bint finished, AtomicInt children)
 
-    cdef pyint wait_children(self, pyint tid, AtomicInt children, pyint spins, bint active)
+    cdef pyint wait_children(self, pyint tid, AtomicInt children, pyint spins, bint active, object ancestor)
 
     cdef pyint _pause(self, pyint spins, bint active) noexcept
 
@@ -85,6 +86,8 @@ cdef class Team:
     cdef void _interrupt(self)
 
     cdef bint _has_work(self, pyint tid)
+
+    cdef bint _has_descendant(self, pyint tid, object ancestor) except -1
 
 
 # Fast versions of team.queues[i].method(...): the item is used with no reference counting and no type check.
@@ -110,6 +113,10 @@ cdef inline object _q_steal_if(Team team, pyint i, object ancestor):
 
 cdef inline object _q_steal(Team team, pyint i):
     return (<TaskQueue> PyList_GET_ITEM(team.queues, i)).steal()
+
+
+cdef inline bint _q_has_descendant(Team team, pyint i, object ancestor) except -1:
+    return (<TaskQueue> PyList_GET_ITEM(team.queues, i)).has_descendant(ancestor)
 
 
 cdef inline pyint _q_stealable(Team team, pyint i) noexcept:

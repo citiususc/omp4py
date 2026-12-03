@@ -283,6 +283,25 @@ class TaskQueue:
         self._lock.unlock()
         return task
 
+    def has_descendant(self, ancestor: object) -> bool:
+        """Tell whether the oldest task of the shared zone descends from a task, without taking it. Any thread calls it.
+
+        Like `steal_if`, it does not wait: it answers `False` if the queue is busy.
+
+        Args:
+            ancestor (object): The task that has to contain the oldest one.
+
+        Returns:
+            bool: `True` if `steal_if` would take it.
+        """
+        if self._shared.get() == 0 or not self._lock.test():
+            return False
+        head: pyint = self._head.get()
+        try:
+            return head != self._split and _slot_peek(self, head).descends_from(ancestor)
+        finally:
+            self._lock.unlock()
+
     def size(self) -> pyint:
         """Tell how many tasks the queue holds. Only the owner of the queue calls it.
 

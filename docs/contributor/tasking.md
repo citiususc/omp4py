@@ -284,9 +284,20 @@ flowchart LR
     X --> L
 ```
 
-Before it sleeps, a thread looks again (see the protocol above) and does **not** sleep if another queue
-has tasks in its shared zone: one of them may be a descendant that was queued after the thread looked.
-It spins instead of sleeping.
+Before it sleeps, a thread looks again (see the protocol above). With the **passive** wait policy (the
+default) it looks for a descendant of the waiting task (`has_descendant`), because the other tasks never
+will be one. With the **active** policy it looks for any task in the shared zone of the other queues, and
+it spins instead of sleeping if there is one.
+
+## Waiting while the world is stopped
+
+In a free-threaded Python the garbage collector stops the world: it waits until every thread has detached
+its thread state or reached a safe point. A thread that waits in the compiled runtime runs no Python code,
+so it reaches none, and the threads that were stopped, which have the tasks it waits for, cannot go on.
+The waiting loops of `Team` call `cpu_yield` (it detaches the thread state while it yields the processor)
+and, every 16 rounds of the spin, `cpu_safepoint` (it detaches and attaches at once, about 20 ns). They are
+the calls that Cython writes for a `with nogil` block. A thread that sleeps in an `Event` or a `Mutex` is
+detached by CPython, so the barrier needs nothing else.
 
 ## `taskyield`
 

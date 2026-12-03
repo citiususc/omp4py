@@ -100,7 +100,7 @@ def taskwait() -> None:
         if waiting is None:
             waiting = team.steal_descendant(tid, task)
         if waiting is None:
-            spins = team.wait_children(tid, children, spins, active)
+            spins = team.wait_children(tid, children, spins, active, task)
         else:
             execute(ctx, cython.cast(ExplicitTask, waiting))
             spins = 0
