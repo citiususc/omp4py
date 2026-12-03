@@ -7,11 +7,11 @@
 **OpenMP for Python, written as Python.**<br>
 Parallelize loops and code sections with the OpenMP syntax you already know, on free-threaded Python.
 
-[![PyPI](https://img.shields.io/pypi/v/omp4py?include_prereleases)](https://pypi.org/project/omp4py/)
+[![PyPI](https://img.shields.io/pypi/v/omp4py?include_prereleases&color=blue)](https://pypi.org/project/omp4py/)
 [![Python](https://img.shields.io/badge/python-3.13%2B-blue)](https://www.python.org/)
 [![Free-threaded](https://img.shields.io/badge/free--threaded-supported-brightgreen)](https://docs.python.org/3/howto/free-threading-python.html)
 [![License](https://img.shields.io/badge/license-GPL--3.0-informational)](https://github.com/citiususc/omp4py/blob/main/LICENSE)
-[![Docs](https://img.shields.io/badge/docs-readthedocs-blueviolet)](https://omp4py.readthedocs.io)
+[![Docs](https://img.shields.io/badge/docs-readthedocs-blue)](https://omp4py.readthedocs.io)
 [![DOI](https://img.shields.io/badge/DOI-10.1109%2FCGO68049.2026.11395224-orange)](https://doi.org/10.1109/CGO68049.2026.11395224)
 
 [Documentation](https://omp4py.readthedocs.io) ·
