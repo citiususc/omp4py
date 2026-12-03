@@ -1,11 +1,12 @@
 name: Build
 on:
   push:
-    paths-ignore:
-    - '**.md'
-    - 'benchmarks/**'
-    - 'docs/**'
-    - 'test/**' # Ignore changes in the 'test' folder, as they are not executed
+    paths: # Only what changes the distributions
+    - 'omp4py/**'
+    - 'setup.py'
+    - 'pyproject.toml'
+    - 'MANIFEST.in'
+    - '.github/workflows/build_wheels.yml'
   release:
     types: [published]
   workflow_dispatch: # Manual run: builds everything and publishes to TestPyPI
