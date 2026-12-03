@@ -1,9 +1,14 @@
 # Changelog
 
-## 1.0a1 (alpha, in development)
+## 1.0a2 (alpha, in development)
 
-The version in this repository (`omp4py/__init__.py`). It is a redesign that will cover the
-**OpenMP 4.5** standard. What it contains today:
+The version in this repository (`omp4py/__init__.py`). No changes yet over 1.0a1.
+
+See {doc}`compatibility/coverage` for the exact status of every feature.
+
+## 1.0a1 (alpha)
+
+The first alpha of the redesign, which will cover the **OpenMP 4.5** standard. What it contains:
 
 - The `omp` entry point: directives, decorator, package mode, file preprocessing and decorators
   with defaults ({doc}`user_guide/decorator/index`).
@@ -19,8 +24,6 @@ The version in this repository (`omp4py/__init__.py`). It is a redesign that wil
 - **Extensibility**: an extension API (`omp4py.core.ext`) with subparsers, devices and modifiers,
   loaded lazily ({doc}`contributor/extensions/index`).
 - This documentation, the examples and the benchmark programs.
-
-See {doc}`compatibility/coverage` for the exact status of every feature.
 
 ## 0.2
 
