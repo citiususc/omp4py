@@ -1,22 +1,23 @@
 <div align="center">
 
-<img src="docs/_static/logo.png" alt="OMP4Py" width="300">
+<img src="https://raw.githubusercontent.com/citiususc/omp4py/main/docs/_static/logo.png" alt="OMP4Py" width="300">
 
 <br>
 
 **OpenMP for Python, written as Python.**<br>
 Parallelize loops and code sections with the OpenMP syntax you already know, on free-threaded Python.
 
+[![PyPI](https://img.shields.io/pypi/v/omp4py?include_prereleases)](https://pypi.org/project/omp4py/)
 [![Python](https://img.shields.io/badge/python-3.13%2B-blue)](https://www.python.org/)
 [![Free-threaded](https://img.shields.io/badge/free--threaded-supported-brightgreen)](https://docs.python.org/3/howto/free-threading-python.html)
-[![License](https://img.shields.io/badge/license-GPL--3.0-informational)](LICENSE)
+[![License](https://img.shields.io/badge/license-GPL--3.0-informational)](https://github.com/citiususc/omp4py/blob/main/LICENSE)
 [![Docs](https://img.shields.io/badge/docs-readthedocs-blueviolet)](https://omp4py.readthedocs.io)
 [![DOI](https://img.shields.io/badge/DOI-10.1109%2FCGO68049.2026.11395224-orange)](https://doi.org/10.1109/CGO68049.2026.11395224)
 
 [Documentation](https://omp4py.readthedocs.io) ·
 [Getting started](https://omp4py.readthedocs.io/en/latest/getting_started/index.html) ·
 [Tutorials](https://omp4py.readthedocs.io/en/latest/tutorials/index.html) ·
-[Examples](examples) ·
+[Benchmarks](https://github.com/citiususc/omp4py/tree/main/benchmarks) ·
 [FAQ](https://omp4py.readthedocs.io/en/latest/faq.html)
 
 </div>
@@ -60,13 +61,18 @@ Unlike the Numba-based [PyOMP](https://github.com/Python-for-HPC/PyOMP), OMP4Py 
 ## Install
 
 ```bash
-pip install git+https://github.com/citiususc/omp4py.git
+pip install --pre omp4py
 ```
 
 > [!NOTE]
-> This installs the **`main` branch**, the latest code.
-> The package **will be published on PyPI with the first release**; until then, install it
-> from GitHub as shown above.
+> OMP4Py is in **alpha**, so `pip` needs `--pre` to install it (`uv` does not). As a dependency,
+> write `omp4py>=1.0a1`.
+
+To try the latest code (the `main` branch) instead:
+
+```bash
+pip install git+https://github.com/citiususc/omp4py.git
+```
 
 Requires **Python 3.13+**. Programs are correct on any build, but real multithreaded speed-ups need a
 **free-threaded** build; **Python 3.15** is recommended. With [uv](https://docs.astral.sh/uv/getting-started/installation/):

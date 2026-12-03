@@ -10,26 +10,28 @@
 
 ## Install with pip
 
-```{note}
-**Coming soon.** OMP4Py is not published on PyPI yet. Until then, install it from the Git
-repository as shown below.
+```bash
+pip install --pre omp4py
 ```
 
-When it is published, the command will be:
+OMP4Py is in alpha, and `pip` skips pre-releases unless you pass `--pre` (or ask for one, as
+in `omp4py>=1.0a1` in a `pyproject.toml`). `uv` does not need the flag.
+
+To also get the compilation support (Cython and setuptools):
 
 ```bash
-pip install omp4py
+pip install --pre "omp4py[compile]"
 ```
 
 ## Install from Git
 
-This is the way to install OMP4Py today:
+To try the latest code, the `main` branch:
 
 ```bash
 pip install git+https://github.com/citiususc/omp4py.git
 ```
 
-To also get the compilation support (Cython and setuptools):
+With the compilation support:
 
 ```bash
 pip install "omp4py[compile] @ git+https://github.com/citiususc/omp4py.git"
@@ -46,7 +48,7 @@ interpreter for you:
 
 ```bash
 uv venv -p 3.14t
-uv pip install git+https://github.com/citiususc/omp4py.git
+uv pip install omp4py
 uv run python my_program.py
 ```
 
