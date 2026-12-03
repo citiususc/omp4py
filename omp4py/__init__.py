@@ -13,7 +13,7 @@ It also exposes the complete runtime API defined in `omp4py.runtime.api`,
 which contains the functions and types defined in the OpenMP standard.
 """
 
-__version__ = "1.0a1"
+__version__ = "1.0a2"
 
 # Version `x.y` of what the code that OMP4Py generates needs from it: the runtime and the format of the processed
 # modules. A package processed at build time (`omp(py=...)`) records the one it was made with, and it keeps working with
