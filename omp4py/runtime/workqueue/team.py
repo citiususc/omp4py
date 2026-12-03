@@ -117,6 +117,22 @@ def _q_steal_if(team: Team, i: pyint, ancestor: object) -> object:
     return team.queues[i].steal_if(ancestor)
 
 
+def _q_has_descendant(team: Team, i: pyint, ancestor: object) -> bool:
+    """Look at the queue of a thread, without taking the task that `_q_steal_if` would take.
+
+    The compiled version is in the `.pxd`.
+
+    Args:
+        team (Team): The team.
+        i (pyint): Number of the thread.
+        ancestor (object): The task that has to contain the oldest one.
+
+    Returns:
+        bool: `True` if it does.
+    """
+    return team.queues[i].has_descendant(ancestor)
+
+
 def _q_steal(team: Team, i: pyint) -> object:
     """Steal from the queue of a thread. The compiled version is in the `.pxd`.
 
@@ -609,7 +625,7 @@ class Team:
             bool: `True` if the oldest task of the shared zone of some queue descends from `ancestor`.
         """
         i: pyint
-        for i in range(self.parties):  # noqa: SIM110
+        for i in range(self.parties):
             if i != tid and _q_stealable(self, i) > 0 and _q_has_descendant(self, i, ancestor):
                 return True
         return False
