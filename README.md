@@ -65,8 +65,9 @@ pip install --pre omp4py
 ```
 
 > [!NOTE]
-> OMP4Py is in **alpha**, so `pip` needs `--pre` to install it (`uv` does not). As a dependency,
-> write `omp4py>=1.0a1`.
+> OMP4Py 1.0 is in **alpha** because the OpenMP 4.5 implementation is not finished yet. Everything up to
+> OpenMP 3.0 is covered and tested, and it is faster than any 0.x release.
+> `pip` needs `--pre` to install it (`uv` does not); as a dependency, write `omp4py>=1.0a1`.
 
 To try the latest code (the `main` branch) instead:
 
