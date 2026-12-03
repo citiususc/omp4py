@@ -6,10 +6,38 @@ on:
     - 'benchmarks/**'
     - 'docs/**'
     - 'test/**' # Ignore changes in the 'test' folder, as they are not executed
+  release:
+    types: [published]
+  workflow_dispatch: # Manual run: builds everything and publishes to TestPyPI
+    inputs:
+      tag:
+        description: "Tag to check against omp4py.__version__ (for example v1.0a1), as a release would do"
+        required: false
+        default: ""
 
 jobs:
+  check_version:
+    name: Check the version
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v5
+
+    - name: Check that the tag is the package version
+      env:
+        TAG: ${{ github.event_name == 'release' && github.ref_name || inputs.tag }}
+      run: |
+        version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' omp4py/__init__.py)
+        echo "omp4py.__version__ = '$version'"
+        if [ -z "$TAG" ]; then
+          echo "No tag to compare (push, or manual run without a tag)"
+        elif [ "$version" != "${TAG#v}" ]; then
+          echo "Tag '$TAG' does not match omp4py.__version__ '$version'"
+          exit 1
+        fi
+
   build_sdist:
     name: Build source distribution
+    needs: check_version
     runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v5
@@ -24,6 +52,7 @@ jobs:
 
   build_wheels:
     name: Build wheels on ${{ matrix.os }}
+    needs: check_version
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -39,3 +68,39 @@ jobs:
         with:
           name: cibw-wheels-${{ matrix.os }}-${{ strategy.job-index }}
           path: ./wheelhouse/*.whl
+
+  publish:
+    name: Publish to PyPI
+    if: github.event_name == 'release'
+    needs: [build_sdist, build_wheels]
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+    - uses: actions/download-artifact@v5
+      with:
+        pattern: cibw-*
+        path: dist
+        merge-multiple: true
+
+    - uses: pypa/gh-action-pypi-publish@release/v1
+
+  publish_test:
+    name: Publish to TestPyPI
+    if: github.event_name == 'workflow_dispatch'
+    needs: [build_sdist, build_wheels]
+    runs-on: ubuntu-24.04
+    environment: testpypi
+    permissions:
+      id-token: write
+    steps:
+    - uses: actions/download-artifact@v5
+      with:
+        pattern: cibw-*
+        path: dist
+        merge-multiple: true
+
+    - uses: pypa/gh-action-pypi-publish@release/v1
+      with:
+        repository-url: https://test.pypi.org/legacy/
